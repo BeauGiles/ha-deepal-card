@@ -21,14 +21,44 @@ Shows estimated range, last-updated time, charging status, vehicle image, lock /
 ```yaml
 type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
-theme: auto   # auto | light | dark
+theme: auto          # auto | light | dark
+background: soft     # soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic
+# Optional transparent cutout (looks best on gradients):
+# image: https://static.wixstatic.com/media/94846b_17c9554e9339404296329e66f7519168~mv2.png
+# or copy a PNG into config/www/ and use:
+# image: /local/deepal-s07.png
 ```
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry.
 
-`theme` defaults to `auto` (follows Home Assistant’s dark mode). Set `light` or `dark` to force one look.
+### Theme & background
 
-### Optional overrides
+| Option | Meaning |
+| --- | --- |
+| `theme: auto` | Follow Home Assistant dark mode |
+| `theme: light` / `dark` | Force chrome colours |
+| `background: soft` | Cool app-like gradient (default) |
+| `background: flat` | Solid fill |
+| `background: garage` / `nebula` | Dark olive / Nebula Green studio wash |
+| `background: celestial` | Celestial Blue wash |
+| `background: eclipse` | Eclipse Black wash |
+| `background: lunar` | Lunar Grey wash |
+| `background: sunset` | Sunset Orange wash |
+| `background: cosmic` | Cosmic Yellow wash |
+
+Paint-named backgrounds are inspired by the S07 exterior colour chart (marketing names only — not official brand assets shipped in this repo).
+
+### Transparent vehicle image
+
+The cloud API image usually has a solid studio backdrop. For gradients, use a transparent PNG via `image:`:
+
+```yaml
+image: https://static.wixstatic.com/media/94846b_17c9554e9339404296329e66f7519168~mv2.png
+```
+
+Or download a cutout into `config/www/` and set `image: /local/your-file.png` so Home Assistant serves it locally (more reliable than a third-party CDN).
+
+### Optional entity overrides
 
 ```yaml
 type: custom:deepal-vehicle-card
@@ -40,7 +70,6 @@ entities:
   charging: binary_sensor.my_car_charging
   last_updated_at: sensor.my_car_vehicle_data_timestamp
   image: image.my_car_vehicle_image
-  connected: binary_sensor.my_car_vehicle_connected
   lock: lock.my_car_doors
   windows_lower: button.my_car_lower_windows
   windows_raise: button.my_car_raise_windows
@@ -76,6 +105,6 @@ Copy `deepal-vehicle-card.js` into `config/www/`, then add a Lovelace resource:
 ## Notes
 
 - Not affiliated with Changan or Deepal
-- Uses your integration’s vehicle image and Material Design icons (no proprietary app assets)
+- Uses Material Design icons; vehicle art comes from your integration image entity or an optional `image` URL you supply
 - Companion to [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud); keep that integration for telemetry and commands
 - After upgrading the card in HACS, hard-refresh the browser (or clear the Companion app cache) so the new JS loads

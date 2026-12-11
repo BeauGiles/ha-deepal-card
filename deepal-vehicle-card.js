@@ -5,6 +5,11 @@
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
+ *   background: soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic
+ *     soft (default) = app-like cool gradient
+ *     flat = solid colour
+ *     garage / paint names = dark studio washes from the S07 exterior palette
+ *   image: https://... or /local/...png     # optional transparent cutout (overrides entity image)
  *   entities:                              # optional overrides
  *     range: sensor.xxx
  *     soc: sensor.xxx
@@ -12,7 +17,19 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.1.0";
+  const CARD_VERSION = "1.2.0";
+
+  const BACKGROUNDS = [
+    "soft",
+    "flat",
+    "garage",
+    "nebula",
+    "celestial",
+    "eclipse",
+    "lunar",
+    "sunset",
+    "cosmic",
+  ];
 
   /** @type {Array<{key: string, domain: string, slot: string}>} */
   const ENTITY_SLOTS = [
@@ -71,8 +88,9 @@
     :host {
       display: block;
       --deepal-bg: #f0f2f5;
-      --deepal-bg-top: #f7f8fa;
-      --deepal-bg-bottom: #e8ecf1;
+      --deepal-bg-top: #eef5fb;
+      --deepal-bg-mid: #f5f7fa;
+      --deepal-bg-bottom: #e6ebf1;
       --deepal-card: #ffffff;
       --deepal-text: #111111;
       --deepal-subtext: #5a5a5c;
@@ -91,14 +109,21 @@
       --deepal-radius: 22px;
       --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
+      --deepal-wrap-bg: linear-gradient(
+        165deg,
+        var(--deepal-bg-top) 0%,
+        var(--deepal-bg-mid) 42%,
+        var(--deepal-bg-bottom) 100%
+      );
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: var(--deepal-text);
     }
 
     :host([data-theme="dark"]) {
       --deepal-bg: #14171c;
-      --deepal-bg-top: #1a1e25;
-      --deepal-bg-bottom: #0f1115;
+      --deepal-bg-top: #1c2330;
+      --deepal-bg-mid: #151a22;
+      --deepal-bg-bottom: #0b0d11;
       --deepal-card: #22262e;
       --deepal-text: #f2f4f7;
       --deepal-subtext: #9aa3ad;
@@ -116,16 +141,185 @@
       --deepal-toast-bg: rgba(0, 0, 0, 0.82);
       --deepal-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+      --deepal-wrap-bg: linear-gradient(
+        165deg,
+        var(--deepal-bg-top) 0%,
+        var(--deepal-bg-mid) 48%,
+        var(--deepal-bg-bottom) 100%
+      );
+    }
+
+    /* Flat solid fill instead of gradient */
+    :host([data-background="flat"]) {
+      --deepal-wrap-bg: var(--deepal-bg);
+    }
+
+    :host([data-theme="dark"][data-background="flat"]) {
+      --deepal-wrap-bg: var(--deepal-bg);
+    }
+
+    /* Shared dark-studio chrome used by garage + S07 paint washes */
+    :host([data-background="garage"]),
+    :host([data-background="nebula"]),
+    :host([data-background="celestial"]),
+    :host([data-background="eclipse"]),
+    :host([data-background="lunar"]),
+    :host([data-background="sunset"]),
+    :host([data-background="cosmic"]) {
+      --deepal-card: rgba(18, 22, 20, 0.72);
+      --deepal-text: #f4f6f4;
+      --deepal-subtext: #b7c0b8;
+      --deepal-muted: #8d978e;
+      --deepal-border: rgba(255, 255, 255, 0.12);
+      --deepal-btn-bg: rgba(255, 255, 255, 0.08);
+      --deepal-btn-hover: rgba(255, 255, 255, 0.16);
+      --deepal-btn-active: rgba(0, 0, 0, 0.2);
+      --deepal-ring-track: rgba(255, 255, 255, 0.14);
+      --deepal-power-ring: rgba(255, 255, 255, 0.16);
+      --deepal-power-outer: rgba(255, 255, 255, 0.08);
+      --deepal-hero-placeholder: rgba(255, 255, 255, 0.08);
+      --deepal-toast-bg: rgba(0, 0, 0, 0.78);
+      --deepal-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+      --deepal-hero-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.4));
+    }
+
+    /* Garage / Nebula Green — dark olive-teal studio (replaces a flat olive slab) */
+    :host([data-background="garage"]),
+    :host([data-background="nebula"]) {
+      --deepal-bg: #2f3a32;
+      --deepal-accent: #9dce6a;
+      --deepal-battery: #b6e05a;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 28%,
+          #4a5a4c 0%,
+          #323e34 42%,
+          #1e2720 78%,
+          #141a16 100%
+        ),
+        linear-gradient(180deg, #3a483c 0%, #243028 100%);
+    }
+
+    /* Celestial Blue */
+    :host([data-background="celestial"]) {
+      --deepal-bg: #1a2740;
+      --deepal-accent: #6ea8ff;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 26%,
+          #3a5f9a 0%,
+          #243a66 40%,
+          #152238 76%,
+          #0c1422 100%
+        ),
+        linear-gradient(180deg, #2a4570 0%, #121c30 100%);
+    }
+
+    /* Eclipse Black */
+    :host([data-background="eclipse"]) {
+      --deepal-bg: #121214;
+      --deepal-accent: #c8cdd6;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 24%,
+          #3a3c42 0%,
+          #1e2026 45%,
+          #101114 78%,
+          #070809 100%
+        ),
+        linear-gradient(180deg, #25272d 0%, #0c0d10 100%);
+    }
+
+    /* Lunar Grey */
+    :host([data-background="lunar"]) {
+      --deepal-bg: #2a2e34;
+      --deepal-accent: #aeb6c2;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 26%,
+          #6a717c 0%,
+          #3e444e 42%,
+          #232830 76%,
+          #14171c 100%
+        ),
+        linear-gradient(180deg, #4a505a 0%, #1a1e24 100%);
+    }
+
+    /* Sunset Orange */
+    :host([data-background="sunset"]) {
+      --deepal-bg: #2c1c16;
+      --deepal-accent: #ff8a4c;
+      --deepal-battery: #ffb454;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 28%,
+          #8a4a2e 0%,
+          #4a281c 44%,
+          #241510 76%,
+          #120c09 100%
+        ),
+        linear-gradient(180deg, #5a3020 0%, #1a100c 100%);
+    }
+
+    /* Cosmic Yellow */
+    :host([data-background="cosmic"]) {
+      --deepal-bg: #22260f;
+      --deepal-accent: #d6e05a;
+      --deepal-battery: #c8f06a;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 28%,
+          #6a7028 0%,
+          #3a4018 44%,
+          #1e2210 76%,
+          #101208 100%
+        ),
+        linear-gradient(180deg, #4a5020 0%, #16180c 100%);
     }
 
     .wrap {
-      background: linear-gradient(180deg, var(--deepal-bg-top) 0%, var(--deepal-bg) 40%, var(--deepal-bg-bottom) 100%);
+      background: var(--deepal-wrap-bg);
       border-radius: var(--deepal-radius);
       padding: 20px 18px 18px;
       box-sizing: border-box;
       position: relative;
       overflow: hidden;
       min-height: 520px;
+    }
+
+    .wrap::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        90% 55% at 50% 18%,
+        rgba(255, 255, 255, 0.35) 0%,
+        rgba(255, 255, 255, 0) 70%
+      );
+      opacity: 0.55;
+    }
+
+    :host([data-theme="dark"]) .wrap::before,
+    :host([data-background="garage"]) .wrap::before,
+    :host([data-background="nebula"]) .wrap::before,
+    :host([data-background="celestial"]) .wrap::before,
+    :host([data-background="eclipse"]) .wrap::before,
+    :host([data-background="lunar"]) .wrap::before,
+    :host([data-background="sunset"]) .wrap::before,
+    :host([data-background="cosmic"]) .wrap::before {
+      background: radial-gradient(
+        90% 55% at 50% 12%,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(255, 255, 255, 0) 68%
+      );
+      opacity: 1;
+    }
+
+    :host([data-background="flat"]) .wrap::before {
+      display: none;
+    }
+
+    .wrap > * {
+      position: relative;
+      z-index: 1;
     }
 
     .metrics {
@@ -491,7 +685,15 @@
     return `Cabin ${state.state}${unit.includes("°") ? unit : ` ${unit}`}`;
   }
 
-  function imageUrl(hass, entityId) {
+  function isHttpUrl(value) {
+    return (
+      typeof value === "string" &&
+      (/^https?:\/\//i.test(value) || value.startsWith("/"))
+    );
+  }
+
+  function imageUrl(hass, entityId, overrideUrl) {
+    if (isHttpUrl(overrideUrl)) return overrideUrl;
     const state = stateObj(hass, entityId);
     if (!state || isUnavailable(state)) return null;
     const token = state.attributes.access_token;
@@ -549,7 +751,12 @@
     }
 
     static getStubConfig() {
-      return { entity: "", theme: "auto" };
+      return {
+        entity: "",
+        theme: "auto",
+        background: "soft",
+        image: "",
+      };
     }
 
     static getConfigElement() {
@@ -563,7 +770,12 @@
       if (!config.entity && !(config.entities && Object.keys(config.entities).length)) {
         throw new Error("Set entity to any Deepal entity for this car");
       }
-      this._config = { theme: "auto", ...config };
+      this._config = {
+        theme: "auto",
+        background: "soft",
+        image: "",
+        ...config,
+      };
       this._entities = {};
       this._registryPromise = null;
       this._lastSignature = "";
@@ -603,8 +815,17 @@
       return dark ? "dark" : "light";
     }
 
+    _backgroundMode() {
+      const value = ((this._config && this._config.background) || "soft")
+        .toString()
+        .toLowerCase()
+        .trim();
+      return BACKGROUNDS.includes(value) ? value : "soft";
+    }
+
     _applyTheme() {
       this.setAttribute("data-theme", this._themeMode());
+      this.setAttribute("data-background", this._backgroundMode());
     }
 
     _ensureDom() {
@@ -896,6 +1117,7 @@
       });
       parts.push(`busy:${this._busy || ""}`);
       parts.push(`theme:${this._themeMode()}`);
+      parts.push(`background:${this._backgroundMode()}`);
       return parts.join("|");
     }
 
@@ -950,7 +1172,11 @@
         batterySub = chargeStatus.state;
       }
 
-      const img = imageUrl(this._hass, this._entities.image);
+      const img = imageUrl(
+        this._hass,
+        this._entities.image,
+        this._config.image
+      );
       const locked = lock && lock.state === "locked";
       const chargingOn = !!(charging && charging.state === "on");
 
@@ -1026,7 +1252,12 @@
     }
 
     setConfig(config) {
-      this._config = { theme: "auto", ...config };
+      this._config = {
+        theme: "auto",
+        background: "soft",
+        image: "",
+        ...config,
+      };
       this._render();
     }
 
@@ -1047,26 +1278,49 @@
                 value="${this._config.entity || ""}"
                 placeholder="sensor.my_car_estimated_range" />
               <label style="display:block;margin-bottom:6px;">Theme</label>
-              <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;">
+              <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (match Home Assistant)</option>
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
               </select>
+              <label style="display:block;margin-bottom:6px;">Background</label>
+              <select id="background" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="soft">Soft gradient (app-like)</option>
+                <option value="flat">Flat</option>
+                <option value="garage">Garage / Nebula Green</option>
+                <option value="nebula">Nebula Green</option>
+                <option value="celestial">Celestial Blue</option>
+                <option value="eclipse">Eclipse Black</option>
+                <option value="lunar">Lunar Grey</option>
+                <option value="sunset">Sunset Orange</option>
+                <option value="cosmic">Cosmic Yellow</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Custom image URL (optional)</label>
+              <input id="image" style="width:100%;padding:8px;box-sizing:border-box;"
+                value="${this._config.image || ""}"
+                placeholder="https://…/car.png or /local/deepal-s07.png" />
             </div>
           `;
           const input = this.querySelector("#entity");
           const theme = this.querySelector("#theme");
+          const background = this.querySelector("#background");
+          const image = this.querySelector("#image");
           theme.value = this._config.theme || "auto";
+          background.value = this._config.background || "soft";
           const emit = () => {
             this._config = {
               ...this._config,
               entity: input.value.trim(),
               theme: theme.value,
+              background: background.value,
+              image: image.value.trim(),
             };
             fireEvent(this, "config-changed", { config: this._config });
           };
           input.onchange = emit;
           theme.onchange = emit;
+          background.onchange = emit;
+          image.onchange = emit;
         }
         return;
       }
@@ -1085,6 +1339,8 @@
       this._form.data = {
         entity: this._config.entity || "",
         theme: this._config.theme || "auto",
+        background: this._config.background || "soft",
+        image: this._config.image || "",
       };
       this._form.schema = [
         {
@@ -1105,10 +1361,35 @@
             },
           },
         },
+        {
+          name: "background",
+          selector: {
+            select: {
+              options: [
+                { value: "soft", label: "Soft gradient (app-like)" },
+                { value: "flat", label: "Flat" },
+                { value: "garage", label: "Garage / Nebula Green" },
+                { value: "nebula", label: "Nebula Green" },
+                { value: "celestial", label: "Celestial Blue" },
+                { value: "eclipse", label: "Eclipse Black" },
+                { value: "lunar", label: "Lunar Grey" },
+                { value: "sunset", label: "Sunset Orange" },
+                { value: "cosmic", label: "Cosmic Yellow" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "image",
+          selector: { text: {} },
+        },
       ];
       this._form.computeLabel = (schema) => {
         if (schema.name === "entity") return "Deepal entity (anchor)";
         if (schema.name === "theme") return "Theme";
+        if (schema.name === "background") return "Background";
+        if (schema.name === "image") return "Custom image URL (optional)";
         return schema.name;
       };
     }
