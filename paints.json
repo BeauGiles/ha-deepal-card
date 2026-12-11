@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "updated": "2026-12-11",
+  "notes": "Transparent Deepal HK cutouts. Prefer raw static.wixstatic.com/media/*.png — avoid /v1/fill transforms (they flatten alpha).",
+  "paints": {
+    "cosmic": {
+      "label": "Cosmic Yellow",
+      "background": "cosmic",
+      "images": {
+        "side": "https://static.wixstatic.com/media/94846b_b4fb9cf0fdc242a5897125d4008f341d~mv2.png",
+        "sidefront": "https://static.wixstatic.com/media/94846b_444b0443885b4aa9ab1a4d3d759a242b~mv2.png",
+        "sideback": "https://static.wixstatic.com/media/94846b_3c7db36140e946c8a78f639c4fe6442a~mv2.png"
+      }
+    },
+    "sunset": {
+      "label": "Sunset Orange",
+      "background": "sunset",
+      "images": {
+        "sideback": "https://static.wixstatic.com/media/94846b_d502c63412e0411f87acd85978dd2bbc~mv2.png"
+      }
+    },
+    "lunar": {
+      "label": "Lunar Grey",
+      "background": "lunar",
+      "images": {
+        "sideback": "https://static.wixstatic.com/media/94846b_1d76b2ce5c934255a1faa838f0049a3f~mv2.png"
+      }
+    },
+    "eclipse": {
+      "label": "Eclipse Black",
+      "background": "eclipse",
+      "images": {
+        "sideback": "https://static.wixstatic.com/media/94846b_bdc3ba0043bd4853bf4fa6be8d14c9a3~mv2.png"
+      }
+    },
+    "comet": {
+      "label": "Comet White",
+      "background": "comet",
+      "images": {
+        "sideback": "https://static.wixstatic.com/media/94846b_e762ccdf622e48a587aff35e07920c02~mv2.png"
+      }
+    },
+    "celestial": {
+      "label": "Celestial Blue",
+      "background": "celestial",
+      "images": {
+        "sideback": "https://static.wixstatic.com/media/94846b_86b0de3d254a425ea1a970f34e54389c~mv2.png"
+      }
+    }
+  }
+}
