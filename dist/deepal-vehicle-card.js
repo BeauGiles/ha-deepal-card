@@ -4,6 +4,7 @@
  * Config:
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
+ *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   entities:                              # optional overrides
  *     range: sensor.xxx
  *     soc: sensor.xxx
@@ -11,7 +12,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.0.0";
+  const CARD_VERSION = "1.1.0";
 
   /** @type {Array<{key: string, domain: string, slot: string}>} */
   const ENTITY_SLOTS = [
@@ -21,7 +22,6 @@
     { key: "charge_status", domain: "binary_sensor", slot: "charging" },
     { key: "last_updated_at", domain: "sensor", slot: "lastUpdated" },
     { key: "vehicle_image", domain: "image", slot: "image" },
-    { key: "connect_status", domain: "binary_sensor", slot: "connected" },
     { key: "doors_lock", domain: "lock", slot: "lock" },
     { key: "windows_lower", domain: "button", slot: "windowsLower" },
     { key: "windows_raise", domain: "button", slot: "windowsRaise" },
@@ -45,8 +45,6 @@
     last_updated_at: "lastUpdated",
     image: "image",
     vehicle_image: "image",
-    connected: "connected",
-    connect_status: "connected",
     lock: "lock",
     doors: "lock",
     windows_lower: "windowsLower",
@@ -66,24 +64,62 @@
     trunk: "bootOpenState",
   };
 
+  const SOC_RADIUS = 34;
+  const SOC_CIRCUMFERENCE = 2 * Math.PI * SOC_RADIUS;
+
   const STYLE = `
     :host {
       display: block;
       --deepal-bg: #f0f2f5;
+      --deepal-bg-top: #f7f8fa;
+      --deepal-bg-bottom: #e8ecf1;
       --deepal-card: #ffffff;
       --deepal-text: #111111;
       --deepal-subtext: #5a5a5c;
       --deepal-muted: #999999;
       --deepal-accent: #3c44ed;
       --deepal-battery: #4ed9c2;
+      --deepal-border: #e5e7eb;
+      --deepal-btn-bg: #ffffff;
+      --deepal-btn-hover: #cfd4dc;
+      --deepal-btn-active: #f8fafc;
+      --deepal-ring-track: #e8ecef;
+      --deepal-power-ring: #eceff3;
+      --deepal-power-outer: #f1f3f6;
+      --deepal-hero-placeholder: rgba(255, 255, 255, 0.55);
+      --deepal-toast-bg: rgba(17, 17, 17, 0.88);
       --deepal-radius: 22px;
       --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: var(--deepal-text);
     }
 
+    :host([data-theme="dark"]) {
+      --deepal-bg: #14171c;
+      --deepal-bg-top: #1a1e25;
+      --deepal-bg-bottom: #0f1115;
+      --deepal-card: #22262e;
+      --deepal-text: #f2f4f7;
+      --deepal-subtext: #9aa3ad;
+      --deepal-muted: #7a8490;
+      --deepal-accent: #6b8cff;
+      --deepal-battery: #4ed9c2;
+      --deepal-border: #343b46;
+      --deepal-btn-bg: #2a303a;
+      --deepal-btn-hover: #3a4250;
+      --deepal-btn-active: #1c2027;
+      --deepal-ring-track: #343b46;
+      --deepal-power-ring: #343b46;
+      --deepal-power-outer: #2a303a;
+      --deepal-hero-placeholder: rgba(34, 38, 46, 0.85);
+      --deepal-toast-bg: rgba(0, 0, 0, 0.82);
+      --deepal-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+      --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+    }
+
     .wrap {
-      background: linear-gradient(180deg, #f7f8fa 0%, var(--deepal-bg) 40%, #e8ecf1 100%);
+      background: linear-gradient(180deg, var(--deepal-bg-top) 0%, var(--deepal-bg) 40%, var(--deepal-bg-bottom) 100%);
       border-radius: var(--deepal-radius);
       padding: 20px 18px 18px;
       box-sizing: border-box;
@@ -115,20 +151,10 @@
       margin-left: 2px;
     }
 
-    .bt-dot {
-      width: 18px;
-      height: 18px;
-      color: var(--deepal-accent);
-      opacity: 0.85;
-    }
-
     .updated {
       margin-top: 6px;
       font-size: 13px;
       color: var(--deepal-subtext);
-      display: flex;
-      align-items: center;
-      gap: 4px;
     }
 
     .status {
@@ -136,6 +162,11 @@
       font-size: 14px;
       color: var(--deepal-muted);
       font-weight: 500;
+      min-height: 1.2em;
+    }
+
+    .status:empty {
+      display: none;
     }
 
     .hero {
@@ -151,16 +182,21 @@
       max-width: 100%;
       max-height: 200px;
       object-fit: contain;
-      filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
+      filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
+    }
+
+    .hero img[hidden],
+    .hero-placeholder[hidden] {
+      display: none !important;
     }
 
     .hero-placeholder {
       width: 72%;
       height: 120px;
       border-radius: 16px;
-      background: rgba(255, 255, 255, 0.55);
+      background: var(--deepal-hero-placeholder);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -179,7 +215,6 @@
     .controls-head {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       margin-bottom: 14px;
       padding: 0 2px;
     }
@@ -187,27 +222,6 @@
     .controls-title {
       font-size: 15px;
       font-weight: 600;
-    }
-
-    .conn-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #f3f4f6;
-      border-radius: 999px;
-      padding: 5px 10px;
-      font-size: 12px;
-      color: var(--deepal-subtext);
-    }
-
-    .conn-pill.on {
-      color: var(--deepal-accent);
-    }
-
-    .conn-pill ha-icon {
-      --mdc-icon-size: 14px;
-      width: 14px;
-      height: 14px;
     }
 
     .btn-row {
@@ -218,8 +232,8 @@
 
     .ctrl-btn {
       appearance: none;
-      border: 1px solid #e5e7eb;
-      background: #fff;
+      border: 1px solid var(--deepal-border);
+      background: var(--deepal-btn-bg);
       border-radius: 999px;
       width: 100%;
       aspect-ratio: 1;
@@ -231,15 +245,16 @@
       transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
       color: var(--deepal-text);
       padding: 0;
+      position: relative;
     }
 
     .ctrl-btn:hover {
-      border-color: #cfd4dc;
+      border-color: var(--deepal-btn-hover);
     }
 
     .ctrl-btn:active {
       transform: scale(0.94);
-      background: #f8fafc;
+      background: var(--deepal-btn-active);
     }
 
     .ctrl-btn:disabled {
@@ -258,13 +273,9 @@
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      border: 2px solid #e5e7eb;
+      border: 2px solid var(--deepal-border);
       border-top-color: var(--deepal-accent);
       animation: spin 0.8s linear infinite;
-    }
-
-    .ctrl-btn {
-      position: relative;
     }
 
     .ctrl-btn.busy ha-icon {
@@ -332,7 +343,7 @@
       width: 72px;
       height: 72px;
       border-radius: 50%;
-      border: 3px solid #eceff3;
+      border: 3px solid var(--deepal-power-ring);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -345,7 +356,7 @@
       position: absolute;
       inset: -7px;
       border-radius: 50%;
-      border: 2px solid #f1f3f6;
+      border: 2px solid var(--deepal-power-outer);
     }
 
     .power-ring ha-icon {
@@ -373,7 +384,7 @@
 
     .soc-track {
       fill: none;
-      stroke: #e8ecef;
+      stroke: var(--deepal-ring-track);
       stroke-width: 7;
     }
 
@@ -396,12 +407,16 @@
       line-height: 1.1;
     }
 
-    .soc-center ha-icon {
+    .soc-bolt {
       --mdc-icon-size: 14px;
       width: 14px;
       height: 14px;
       color: var(--deepal-battery);
       margin-bottom: 2px;
+    }
+
+    .soc-bolt[hidden] {
+      display: none !important;
     }
 
     .soc-pct {
@@ -414,7 +429,7 @@
       left: 50%;
       bottom: 22px;
       transform: translateX(-50%) translateY(12px);
-      background: rgba(17, 17, 17, 0.88);
+      background: var(--deepal-toast-bg);
       color: #fff;
       padding: 10px 16px;
       border-radius: 10px;
@@ -481,14 +496,33 @@
     if (!state || isUnavailable(state)) return null;
     const token = state.attributes.access_token;
     if (!token) return state.attributes.entity_picture || null;
-    const ts = state.attributes.entity_picture
-      ? ""
-      : `&t=${encodeURIComponent(state.state)}`;
-    return `/api/image_proxy/${entityId}?token=${token}${ts}`;
+    // Stable URL: omit timestamp so the browser can keep the cached image.
+    return `/api/image_proxy/${entityId}?token=${token}`;
   }
 
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
     node.dispatchEvent(new CustomEvent(type, { detail, bubbles, composed }));
+  }
+
+  function setText(el, value) {
+    if (!el) return;
+    const next = value == null ? "" : String(value);
+    if (el.textContent !== next) el.textContent = next;
+  }
+
+  function setIcon(el, icon) {
+    if (!el) return;
+    if (el.getAttribute("icon") !== icon) el.setAttribute("icon", icon);
+  }
+
+  function setBusy(btn, busy) {
+    if (!btn) return;
+    btn.classList.toggle("busy", !!busy);
+  }
+
+  function setDisabled(btn, disabled) {
+    if (!btn) return;
+    if (btn.disabled !== !!disabled) btn.disabled = !!disabled;
   }
 
   class DeepalVehicleCard extends HTMLElement {
@@ -502,14 +536,20 @@
       /** @type {Record<string, string>} */
       this._entities = {};
       this._registryPromise = null;
+      this._resolvePending = false;
+      this._domReady = false;
+      this._handlersBound = false;
       this._busy = null;
       this._toastTimer = null;
       this._holdTimer = null;
       this._holdFired = false;
+      this._lastImgSrc = null;
+      this._lastSignature = "";
+      this._els = {};
     }
 
     static getStubConfig() {
-      return { entity: "" };
+      return { entity: "", theme: "auto" };
     }
 
     static getConfigElement() {
@@ -523,20 +563,28 @@
       if (!config.entity && !(config.entities && Object.keys(config.entities).length)) {
         throw new Error("Set entity to any Deepal entity for this car");
       }
-      this._config = { ...config };
+      this._config = { theme: "auto", ...config };
       this._entities = {};
       this._registryPromise = null;
-      this._render();
+      this._lastSignature = "";
+      this._lastImgSrc = null;
+      this._ensureDom();
+      this._applyTheme();
+      if (this._hass) {
+        this._resolveEntities().then(() => this._update());
+      }
     }
 
     set hass(hass) {
-      const first = !this._hass;
       this._hass = hass;
-      if (first || this._needsResolve()) {
-        this._resolveEntities().then(() => this._render());
-      } else {
-        this._render();
+      this._applyTheme();
+      if (!this._config) return;
+      this._ensureDom();
+      if (!Object.keys(this._entities).length) {
+        this._resolveEntities().then(() => this._update());
+        return;
       }
+      this._update();
     }
 
     get hass() {
@@ -547,65 +595,183 @@
       return 8;
     }
 
-    _needsResolve() {
-      return !this._entities.range && !this._entities.soc && !!this._config;
+    _themeMode() {
+      const theme = (this._config && this._config.theme) || "auto";
+      if (theme === "dark" || theme === "light") return theme;
+      const dark =
+        !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+      return dark ? "dark" : "light";
+    }
+
+    _applyTheme() {
+      this.setAttribute("data-theme", this._themeMode());
+    }
+
+    _ensureDom() {
+      if (this._domReady) return;
+      const style = document.createElement("style");
+      style.textContent = STYLE;
+      this.shadowRoot.append(style);
+
+      const root = document.createElement("div");
+      root.className = "root";
+      root.innerHTML = `
+        <div class="wrap">
+          <div class="metrics">
+            <div class="range-row">
+              <div class="range"><span class="range-value">—</span><span class="range-unit">km</span></div>
+            </div>
+            <div class="updated">Updated —</div>
+            <div class="status"></div>
+          </div>
+
+          <div class="hero">
+            <img class="hero-img" alt="Vehicle" hidden />
+            <div class="hero-placeholder">Vehicle image</div>
+          </div>
+
+          <div class="controls">
+            <div class="controls-head">
+              <div class="controls-title">Vehicle control</div>
+            </div>
+            <div class="btn-row">
+              <button class="ctrl-btn" data-action="lock" disabled title="Lock / unlock">
+                <ha-icon icon="mdi:lock"></ha-icon>
+              </button>
+              <button class="ctrl-btn" data-action="windows" disabled title="Windows">
+                <ha-icon icon="mdi:car-door"></ha-icon>
+              </button>
+              <button class="ctrl-btn" data-action="boot" disabled title="Boot">
+                <ha-icon icon="mdi:car-back"></ha-icon>
+              </button>
+              <button class="ctrl-btn" data-action="find" disabled title="Flash lights (hold for horn)">
+                <ha-icon icon="mdi:car-parking-lights"></ha-icon>
+              </button>
+            </div>
+          </div>
+
+          <div class="tiles">
+            <button class="tile" data-action="temp" type="button">
+              <div class="tile-title">Temperature</div>
+              <div class="tile-sub">Cabin —</div>
+              <div class="tile-body">
+                <div class="power-ring">
+                  <ha-icon icon="mdi:power"></ha-icon>
+                </div>
+              </div>
+            </button>
+            <button class="tile" data-action="battery" type="button">
+              <div class="tile-title">Battery</div>
+              <div class="tile-sub">Battery</div>
+              <div class="tile-body">
+                <div class="soc-wrap">
+                  <svg viewBox="0 0 84 84" aria-hidden="true">
+                    <circle class="soc-track" cx="42" cy="42" r="${SOC_RADIUS}"></circle>
+                    <circle class="soc-fill" cx="42" cy="42" r="${SOC_RADIUS}"
+                      stroke-dasharray="${SOC_CIRCUMFERENCE}"
+                      stroke-dashoffset="${SOC_CIRCUMFERENCE}"></circle>
+                  </svg>
+                  <div class="soc-center">
+                    <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
+                    <div class="soc-pct">—</div>
+                  </div>
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div class="toast"></div>
+        </div>
+      `;
+      this.shadowRoot.append(root);
+
+      this._els = {
+        root,
+        rangeValue: root.querySelector(".range-value"),
+        rangeUnit: root.querySelector(".range-unit"),
+        updated: root.querySelector(".updated"),
+        status: root.querySelector(".status"),
+        heroImg: root.querySelector(".hero-img"),
+        heroPlaceholder: root.querySelector(".hero-placeholder"),
+        lockBtn: root.querySelector('[data-action="lock"]'),
+        lockIcon: root.querySelector('[data-action="lock"] ha-icon'),
+        windowsBtn: root.querySelector('[data-action="windows"]'),
+        bootBtn: root.querySelector('[data-action="boot"]'),
+        findBtn: root.querySelector('[data-action="find"]'),
+        tempTile: root.querySelector('[data-action="temp"]'),
+        tempSub: root.querySelector('[data-action="temp"] .tile-sub'),
+        powerRing: root.querySelector(".power-ring"),
+        batteryTile: root.querySelector('[data-action="battery"]'),
+        batterySub: root.querySelector('[data-action="battery"] .tile-sub'),
+        socFill: root.querySelector(".soc-fill"),
+        socBolt: root.querySelector(".soc-bolt"),
+        socPct: root.querySelector(".soc-pct"),
+        toast: root.querySelector(".toast"),
+      };
+
+      this._bindControlHandlers();
+      this._domReady = true;
     }
 
     async _resolveEntities() {
-      if (!this._hass || !this._config) return;
-
-      /** @type {Record<string, string>} */
-      const resolved = {};
-      const overrides = this._config.entities || {};
-      for (const [rawKey, entityId] of Object.entries(overrides)) {
-        const slot = SLOT_OVERRIDE_KEYS[rawKey] || rawKey;
-        if (typeof entityId === "string" && entityId) {
-          resolved[slot] = entityId;
-        }
-      }
-
-      const anchor = this._config.entity;
-      if (anchor) {
-        try {
-          if (!this._registryPromise) {
-            this._registryPromise = this._hass.callWS({
-              type: "config/entity_registry/list",
-            });
+      if (!this._hass || !this._config || this._resolvePending) return;
+      this._resolvePending = true;
+      try {
+        /** @type {Record<string, string>} */
+        const resolved = {};
+        const overrides = this._config.entities || {};
+        for (const [rawKey, entityId] of Object.entries(overrides)) {
+          const slot = SLOT_OVERRIDE_KEYS[rawKey] || rawKey;
+          if (typeof entityId === "string" && entityId) {
+            resolved[slot] = entityId;
           }
-          const registry = await this._registryPromise;
-          const anchorEntry = registry.find((item) => item.entity_id === anchor);
-          if (anchorEntry && anchorEntry.device_id) {
-            const siblings = registry.filter(
-              (item) => item.device_id === anchorEntry.device_id
-            );
-            for (const spec of ENTITY_SLOTS) {
-              if (resolved[spec.slot]) continue;
-              const match = siblings.find((item) => {
-                if (!item.entity_id.startsWith(`${spec.domain}.`)) return false;
-                const uid = item.unique_id || "";
-                return uid === spec.key || uid.endsWith(`_${spec.key}`);
+        }
+
+        const anchor = this._config.entity;
+        if (anchor) {
+          try {
+            if (!this._registryPromise) {
+              this._registryPromise = this._hass.callWS({
+                type: "config/entity_registry/list",
               });
-              if (match) {
-                resolved[spec.slot] = match.entity_id;
+            }
+            const registry = await this._registryPromise;
+            const anchorEntry = registry.find((item) => item.entity_id === anchor);
+            if (anchorEntry && anchorEntry.device_id) {
+              const siblings = registry.filter(
+                (item) => item.device_id === anchorEntry.device_id
+              );
+              for (const spec of ENTITY_SLOTS) {
+                if (resolved[spec.slot]) continue;
+                const match = siblings.find((item) => {
+                  if (!item.entity_id.startsWith(`${spec.domain}.`)) return false;
+                  const uid = item.unique_id || "";
+                  return uid === spec.key || uid.endsWith(`_${spec.key}`);
+                });
+                if (match) {
+                  resolved[spec.slot] = match.entity_id;
+                }
               }
             }
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.warn("deepal-vehicle-card: entity registry lookup failed", err);
           }
-        } catch (err) {
-          // eslint-disable-next-line no-console
-          console.warn("deepal-vehicle-card: entity registry lookup failed", err);
+
+          if (!resolved.range && anchor.startsWith("sensor.")) {
+            resolved.range = anchor;
+          }
         }
 
-        // Fallback: if range wasn't filled, use the anchor when it is a sensor.
-        if (!resolved.range && anchor.startsWith("sensor.")) {
-          resolved.range = anchor;
-        }
+        this._entities = resolved;
+        this._lastSignature = "";
+      } finally {
+        this._resolvePending = false;
       }
-
-      this._entities = resolved;
     }
 
     _showToast(message) {
-      const toast = this.shadowRoot.querySelector(".toast");
+      const toast = this._els.toast;
       if (!toast) return;
       toast.textContent = message;
       toast.classList.add("show");
@@ -626,7 +792,7 @@
     async _pressButton(entityId, label) {
       if (!entityId || this._busy) return;
       this._busy = entityId;
-      this._render();
+      this._update();
       try {
         await this._callService("button", "press", { entity_id: entityId });
         if (label) this._showToast(label);
@@ -634,7 +800,7 @@
         this._showToast(err?.message || "Command failed");
       } finally {
         this._busy = null;
-        this._render();
+        this._update();
       }
     }
 
@@ -643,7 +809,7 @@
       const state = stateObj(this._hass, entityId);
       if (!entityId || !state || this._busy) return;
       this._busy = entityId;
-      this._render();
+      this._update();
       const locked = state.state === "locked";
       try {
         await this._callService("lock", locked ? "unlock" : "lock", {
@@ -654,7 +820,7 @@
         this._showToast(err?.message || "Lock command failed");
       } finally {
         this._busy = null;
-        this._render();
+        this._update();
       }
     }
 
@@ -677,20 +843,15 @@
       await this._pressButton(entityId, open ? "Closing boot." : "Opening boot.");
     }
 
-    _bindControlHandlers(root) {
-      const lockBtn = root.querySelector('[data-action="lock"]');
-      if (lockBtn) {
-        lockBtn.onclick = () => this._toggleLock();
-      }
-      const windowsBtn = root.querySelector('[data-action="windows"]');
-      if (windowsBtn) {
-        windowsBtn.onclick = () => this._toggleWindows();
-      }
-      const bootBtn = root.querySelector('[data-action="boot"]');
-      if (bootBtn) {
-        bootBtn.onclick = () => this._toggleBoot();
-      }
-      const findBtn = root.querySelector('[data-action="find"]');
+    _bindControlHandlers() {
+      if (this._handlersBound) return;
+      const { lockBtn, windowsBtn, bootBtn, findBtn, tempTile, batteryTile } =
+        this._els;
+
+      if (lockBtn) lockBtn.onclick = () => this._toggleLock();
+      if (windowsBtn) windowsBtn.onclick = () => this._toggleWindows();
+      if (bootBtn) bootBtn.onclick = () => this._toggleBoot();
+
       if (findBtn) {
         findBtn.onpointerdown = () => {
           this._holdFired = false;
@@ -714,42 +875,42 @@
         findBtn.onpointercancel = cancelHold;
       }
 
-      const tempTile = root.querySelector('[data-action="temp"]');
       if (tempTile) {
         tempTile.onclick = () =>
           this._moreInfo(this._entities.climate || this._entities.insideTemp);
       }
-      const batteryTile = root.querySelector('[data-action="battery"]');
       if (batteryTile) {
         batteryTile.onclick = () =>
           this._moreInfo(this._entities.soc || this._entities.chargeStatus);
       }
+
+      this._handlersBound = true;
     }
 
-    _render() {
-      if (!this._config) return;
+    _signature() {
+      const ids = Object.values(this._entities).filter(Boolean);
+      const parts = ids.map((id) => {
+        const st = this._hass.states[id];
+        if (!st) return `${id}:missing`;
+        return `${id}:${st.state}:${st.last_updated || ""}`;
+      });
+      parts.push(`busy:${this._busy || ""}`);
+      parts.push(`theme:${this._themeMode()}`);
+      return parts.join("|");
+    }
 
-      if (!this.shadowRoot.querySelector("style")) {
-        const style = document.createElement("style");
-        style.textContent = STYLE;
-        this.shadowRoot.append(style);
-        const container = document.createElement("div");
-        container.className = "root";
-        this.shadowRoot.append(container);
-      }
+    _update() {
+      if (!this._config || !this._hass || !this._domReady) return;
 
-      const root = this.shadowRoot.querySelector(".root");
-      if (!this._hass) {
-        root.innerHTML = `<div class="wrap"><div class="error">Waiting for Home Assistant…</div></div>`;
-        return;
-      }
+      const signature = this._signature();
+      if (signature === this._lastSignature) return;
+      this._lastSignature = signature;
 
       const rangeState = stateObj(this._hass, this._entities.range);
       const socState = stateObj(this._hass, this._entities.soc);
       const chargeStatus = stateObj(this._hass, this._entities.chargeStatus);
       const charging = stateObj(this._hass, this._entities.charging);
       const lastUpdated = stateObj(this._hass, this._entities.lastUpdated);
-      const connected = stateObj(this._hass, this._entities.connected);
       const insideTemp = stateObj(this._hass, this._entities.insideTemp);
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
@@ -771,9 +932,7 @@
 
       const soc = socState && !isUnavailable(socState) ? Number(socState.state) : NaN;
       const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : 0;
-      const radius = 34;
-      const circumference = 2 * Math.PI * radius;
-      const dashOffset = circumference * (1 - socPct / 100);
+      const dashOffset = SOC_CIRCUMFERENCE * (1 - socPct / 100);
 
       const climateOn =
         climate &&
@@ -792,125 +951,70 @@
       }
 
       const img = imageUrl(this._hass, this._entities.image);
-      const connectedOn = connected && connected.state === "on";
       const locked = lock && lock.state === "locked";
+      const chargingOn = !!(charging && charging.state === "on");
 
-      const busyClass = (...entityIds) =>
-        entityIds.some((entityId) => entityId && this._busy === entityId)
-          ? " busy"
-          : "";
+      setText(this._els.rangeValue, rangeValue);
+      setText(this._els.rangeUnit, rangeUnit);
+      setText(this._els.updated, formatUpdated(lastUpdated));
+      setText(this._els.status, statusText);
 
-      root.innerHTML = `
-        <div class="wrap">
-          <div class="metrics">
-            <div class="range-row">
-              <div class="range">${rangeValue}<span class="range-unit">${rangeUnit}</span></div>
-              ${
-                connected
-                  ? `<ha-icon class="bt-dot" icon="${
-                      connectedOn ? "mdi:bluetooth" : "mdi:bluetooth-off"
-                    }"></ha-icon>`
-                  : ""
-              }
-            </div>
-            <div class="updated">${formatUpdated(lastUpdated)}</div>
-            ${statusText ? `<div class="status">${statusText}</div>` : ""}
-          </div>
+      if (img) {
+        if (img !== this._lastImgSrc) {
+          this._els.heroImg.src = img;
+          this._lastImgSrc = img;
+        }
+        this._els.heroImg.hidden = false;
+        this._els.heroPlaceholder.hidden = true;
+      } else {
+        this._els.heroImg.hidden = true;
+        this._els.heroPlaceholder.hidden = false;
+      }
 
-          <div class="hero">
-            ${
-              img
-                ? `<img src="${img}" alt="Vehicle" />`
-                : `<div class="hero-placeholder">Vehicle image</div>`
-            }
-          </div>
+      setDisabled(this._els.lockBtn, !this._entities.lock);
+      setIcon(this._els.lockIcon, locked ? "mdi:lock" : "mdi:lock-open-variant");
+      setBusy(this._els.lockBtn, this._busy === this._entities.lock);
 
-          <div class="controls">
-            <div class="controls-head">
-              <div class="controls-title">Vehicle control</div>
-              <div class="conn-pill ${connectedOn ? "on" : ""}">
-                <ha-icon icon="mdi:signal"></ha-icon>
-                <ha-icon icon="${connectedOn ? "mdi:bluetooth" : "mdi:bluetooth-off"}"></ha-icon>
-              </div>
-            </div>
-            <div class="btn-row">
-              <button class="ctrl-btn${busyClass(this._entities.lock)}" data-action="lock" ${
-                this._entities.lock ? "" : "disabled"
-              } title="Lock / unlock">
-                <ha-icon icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"></ha-icon>
-              </button>
-              <button class="ctrl-btn${busyClass(
-                this._entities.windowsLower,
-                this._entities.windowsRaise
-              )}" data-action="windows" ${
-                this._entities.windowsLower || this._entities.windowsRaise
-                  ? ""
-                  : "disabled"
-              } title="Windows">
-                <ha-icon icon="mdi:car-door"></ha-icon>
-              </button>
-              <button class="ctrl-btn${busyClass(
-                this._entities.bootOpen,
-                this._entities.bootClose
-              )}" data-action="boot" ${
-                this._entities.bootOpen || this._entities.bootClose ? "" : "disabled"
-              } title="Boot">
-                <ha-icon icon="mdi:car-back"></ha-icon>
-              </button>
-              <button class="ctrl-btn${busyClass(
-                this._entities.flashLights,
-                this._entities.honkHorn
-              )}" data-action="find" ${
-                this._entities.flashLights || this._entities.honkHorn
-                  ? ""
-                  : "disabled"
-              } title="Flash lights (hold for horn)">
-                <ha-icon icon="mdi:car-parking-lights"></ha-icon>
-              </button>
-            </div>
-          </div>
+      setDisabled(
+        this._els.windowsBtn,
+        !(this._entities.windowsLower || this._entities.windowsRaise)
+      );
+      setBusy(
+        this._els.windowsBtn,
+        this._busy === this._entities.windowsLower ||
+          this._busy === this._entities.windowsRaise
+      );
 
-          <div class="tiles">
-            <button class="tile" data-action="temp" type="button">
-              <div class="tile-title">Temperature</div>
-              <div class="tile-sub">${formatTemp(insideTemp)}</div>
-              <div class="tile-body">
-                <div class="power-ring ${climateOn ? "on" : ""}">
-                  <ha-icon icon="mdi:power"></ha-icon>
-                </div>
-              </div>
-            </button>
-            <button class="tile" data-action="battery" type="button">
-              <div class="tile-title">Battery</div>
-              <div class="tile-sub">${batterySub}</div>
-              <div class="tile-body">
-                <div class="soc-wrap">
-                  <svg viewBox="0 0 84 84" aria-hidden="true">
-                    <circle class="soc-track" cx="42" cy="42" r="${radius}"></circle>
-                    <circle class="soc-fill" cx="42" cy="42" r="${radius}"
-                      stroke-dasharray="${circumference}"
-                      stroke-dashoffset="${dashOffset}"></circle>
-                  </svg>
-                  <div class="soc-center">
-                    ${
-                      charging && charging.state === "on"
-                        ? `<ha-icon icon="mdi:lightning-bolt"></ha-icon>`
-                        : ""
-                    }
-                    <div class="soc-pct">${
-                      Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
-                    }</div>
-                  </div>
-                </div>
-              </div>
-            </button>
-          </div>
+      setDisabled(
+        this._els.bootBtn,
+        !(this._entities.bootOpen || this._entities.bootClose)
+      );
+      setBusy(
+        this._els.bootBtn,
+        this._busy === this._entities.bootOpen ||
+          this._busy === this._entities.bootClose
+      );
 
-          <div class="toast"></div>
-        </div>
-      `;
+      setDisabled(
+        this._els.findBtn,
+        !(this._entities.flashLights || this._entities.honkHorn)
+      );
+      setBusy(
+        this._els.findBtn,
+        this._busy === this._entities.flashLights ||
+          this._busy === this._entities.honkHorn
+      );
 
-      this._bindControlHandlers(root);
+      setText(this._els.tempSub, formatTemp(insideTemp));
+      this._els.powerRing.classList.toggle("on", climateOn);
+
+      setText(this._els.batterySub, batterySub);
+      this._els.socFill.setAttribute("stroke-dashoffset", String(dashOffset));
+      this._els.socBolt.hidden = !chargingOn;
+      setText(
+        this._els.socPct,
+        Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
+      );
     }
   }
 
@@ -922,7 +1026,7 @@
     }
 
     setConfig(config) {
-      this._config = { ...config };
+      this._config = { theme: "auto", ...config };
       this._render();
     }
 
@@ -934,23 +1038,35 @@
     _render() {
       if (!this._hass) return;
       if (!customElements.get("ha-form")) {
-        // Wait until HA form element exists (loaded with more-info / editor).
         customElements.whenDefined("ha-form").then(() => this._render());
-        // Minimal fallback while waiting.
-        if (!this.querySelector("ha-entity-picker") && !this.querySelector("ha-form")) {
+        if (!this.querySelector("ha-form") && !this.querySelector("#entity")) {
           this.innerHTML = `
             <div style="padding:8px 0;font-family:var(--paper-font-body1_-_font-family, inherit);">
               <label style="display:block;margin-bottom:6px;">Anchor entity</label>
-              <input id="entity" style="width:100%;padding:8px;box-sizing:border-box;"
+              <input id="entity" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.entity || ""}"
                 placeholder="sensor.my_car_estimated_range" />
+              <label style="display:block;margin-bottom:6px;">Theme</label>
+              <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;">
+                <option value="auto">Auto (match Home Assistant)</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
             </div>
           `;
           const input = this.querySelector("#entity");
-          input.onchange = () => {
-            this._config = { ...this._config, entity: input.value.trim() };
+          const theme = this.querySelector("#theme");
+          theme.value = this._config.theme || "auto";
+          const emit = () => {
+            this._config = {
+              ...this._config,
+              entity: input.value.trim(),
+              theme: theme.value,
+            };
             fireEvent(this, "config-changed", { config: this._config });
           };
+          input.onchange = emit;
+          theme.onchange = emit;
         }
         return;
       }
@@ -966,16 +1082,35 @@
         this.append(this._form);
       }
       this._form.hass = this._hass;
-      this._form.data = { entity: this._config.entity || "" };
+      this._form.data = {
+        entity: this._config.entity || "",
+        theme: this._config.theme || "auto",
+      };
       this._form.schema = [
         {
           name: "entity",
           required: true,
           selector: { entity: { integration: "deepal" } },
         },
+        {
+          name: "theme",
+          selector: {
+            select: {
+              options: [
+                { value: "auto", label: "Auto (match Home Assistant)" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
       ];
-      this._form.computeLabel = (schema) =>
-        schema.name === "entity" ? "Deepal entity (anchor)" : schema.name;
+      this._form.computeLabel = (schema) => {
+        if (schema.name === "entity") return "Deepal entity (anchor)";
+        if (schema.name === "theme") return "Theme";
+        return schema.name;
+      };
     }
   }
 
@@ -998,7 +1133,6 @@
     });
   }
 
-  // Helpful for debugging after upgrades.
   // eslint-disable-next-line no-console
   console.info(
     `%c DEEPAL-VEHICLE-CARD %c ${CARD_VERSION} `,

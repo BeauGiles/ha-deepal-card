@@ -21,9 +21,12 @@ Shows estimated range, last-updated time, charging status, vehicle image, lock /
 ```yaml
 type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
+theme: auto   # auto | light | dark
 ```
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry.
+
+`theme` defaults to `auto` (follows Home Assistant’s dark mode). Set `light` or `dark` to force one look.
 
 ### Optional overrides
 
@@ -75,3 +78,4 @@ Copy `deepal-vehicle-card.js` into `config/www/`, then add a Lovelace resource:
 - Not affiliated with Changan or Deepal
 - Uses your integration’s vehicle image and Material Design icons (no proprietary app assets)
 - Companion to [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud); keep that integration for telemetry and commands
+- After upgrading the card in HACS, hard-refresh the browser (or clear the Companion app cache) so the new JS loads
