@@ -21,12 +21,13 @@ Shows state of charge + estimated range up top (tap either for more-info / histo
 ```yaml
 type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
+name: Olive            # optional; defaults to the Home Assistant device name
 theme: dark
 paint: cosmic          # Cosmic Yellow cutouts + matching studio wash
 angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 ```
 
-`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry.
+`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. The top-left title uses `name:` if set, otherwise the device name (e.g. Olive).
 
 ### Paint & image
 
@@ -85,6 +86,7 @@ entities:
   charge_con_status: binary_sensor.my_car_charge_cable
   tire_low_pressure: binary_sensor.my_car_low_tyre_pressure
   connect_status: binary_sensor.my_car_online
+  vehicle_status: sensor.my_car_vehicle_status
 ```
 
 ## Controls
@@ -96,7 +98,7 @@ entities:
 | Boot | Tap twice to confirm open / close |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn (no confirm) |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Priority: Unlocked → Door/Bonnet/Boot/Windows open → Charging → Plugged in → Climate on → Locked |
+| Status under car | Priority: Unlocked → Door/Bonnet/Boot/Windows open → **In use** → Charging → Plugged in → Climate on → Locked |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Temperature tile | Cabin temp; power ring shows climate running |
