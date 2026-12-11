@@ -24,7 +24,11 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.4.0";
+  const CARD_VERSION = "1.5.0";
+  /** Second tap must land within this window (same idea as ha-volvo-card). */
+  const CONFIRM_MS = 4000;
+  /** Door/window/boot open this long before it becomes an alert chip. */
+  const OPEN_WARN_MS = 10 * 60 * 1000;
 
   const BACKGROUNDS = [
     "soft",
@@ -120,6 +124,7 @@
     { key: "inside_temp", domain: "sensor", slot: "insideTemp" },
     { key: "cabin_climate", domain: "climate", slot: "climate" },
     { key: "remain_charge_time_hhmm", domain: "sensor", slot: "remainChargeTime" },
+    { key: "charging_power", domain: "sensor", slot: "chargePower" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
     { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
@@ -152,6 +157,8 @@
     cabin_climate: "climate",
     remain_charge_time: "remainChargeTime",
     remain_charge_time_hhmm: "remainChargeTime",
+    charge_power: "chargePower",
+    charging_power: "chargePower",
     any_window: "anyWindow",
     any_window_open: "anyWindow",
     any_door: "anyDoor",
@@ -429,46 +436,50 @@
     }
 
     .metrics {
-      padding: 0 4px 4px;
+      padding: 0 4px 2px;
     }
 
-    .range-row {
+    .soc-hero {
+      font-size: 48px;
+      font-weight: 300;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: var(--deepal-text);
+    }
+
+    .soc-hero-unit {
+      font-size: 0.45em;
+      font-weight: 500;
+      margin-left: 2px;
+      opacity: 0.85;
+    }
+
+    .range-line {
+      margin-top: 6px;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--deepal-subtext);
       display: flex;
       align-items: baseline;
-      gap: 8px;
+      gap: 4px;
     }
 
-    .range {
-      font-size: 44px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.05;
+    .range-bolt {
+      font-size: 0.95em;
+      opacity: 0.9;
     }
 
     .range-unit {
-      font-size: 20px;
-      font-weight: 600;
-      margin-left: 2px;
-    }
-
-    .status {
-      margin-top: 4px;
-      font-size: 14px;
-      color: var(--deepal-muted);
+      font-size: 0.95em;
       font-weight: 500;
-      min-height: 1.2em;
-    }
-
-    .status:empty {
-      display: none;
     }
 
     .hero {
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 180px;
-      margin: 4px 0 6px;
+      min-height: 220px;
+      margin: 2px -6px 6px;
       position: relative;
     }
 
@@ -477,9 +488,9 @@
     }
 
     .hero img {
-      width: 100%;
-      max-width: 100%;
-      max-height: 210px;
+      width: 108%;
+      max-width: none;
+      max-height: 255px;
       object-fit: contain;
       filter: var(--deepal-hero-shadow);
       user-select: none;
@@ -620,6 +631,11 @@
       background: var(--deepal-accent);
       border-color: var(--deepal-accent);
       color: #fff;
+    }
+
+    .ctrl-btn.armed {
+      border-color: var(--deepal-accent);
+      box-shadow: 0 0 0 2px rgba(78, 217, 194, 0.35);
     }
 
     .ctrl-btn.busy::after {
@@ -782,26 +798,33 @@
     .toast {
       position: absolute;
       left: 50%;
-      bottom: 22px;
-      transform: translateX(-50%) translateY(12px);
+      top: 42%;
+      bottom: auto;
+      transform: translate(-50%, -50%) translateY(8px);
       background: var(--deepal-toast-bg);
       color: #fff;
       padding: 10px 16px;
-      border-radius: 10px;
+      border-radius: 12px;
       font-size: 13px;
+      font-weight: 500;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease, transform 0.2s ease;
       z-index: 5;
-      white-space: nowrap;
-      max-width: calc(100% - 40px);
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      text-align: center;
+      max-width: calc(100% - 48px);
+      line-height: 1.35;
     }
 
     .toast.show {
       opacity: 1;
-      transform: translateX(-50%) translateY(0);
+      transform: translate(-50%, -50%) translateY(0);
+    }
+
+    .toast.confirm {
+      border: 1px solid rgba(255, 184, 84, 0.75);
+      color: #ffd89a;
     }
 
     .error {
@@ -923,6 +946,22 @@
     return !!(state && !isUnavailable(state) && state.state === "on");
   }
 
+  function openAgeMs(state) {
+    if (!isOn(state)) return 0;
+    const changed = Date.parse(state.last_changed || "");
+    return Number.isFinite(changed) ? Date.now() - changed : 0;
+  }
+
+  /**
+   * Alert chips only after the opening looks mistaken — same idea as ha-volvo-card:
+   * door/boot/bonnet open on a locked car, or anything open for OPEN_WARN_MS.
+   */
+  function openingWarns(state, { locked, doorLike }) {
+    if (!isOn(state)) return false;
+    if (doorLike && locked) return true;
+    return openAgeMs(state) >= OPEN_WARN_MS;
+  }
+
   /**
    * Primary status under the car — priority inspired by ha-volvo-card,
    * worded for Deepal entities (not a Volvo UI clone).
@@ -937,19 +976,38 @@
       boot,
       hood,
       climateOn,
-      online,
+      locked,
     } = ctx;
 
-    if (online && !isUnavailable(online) && online.state === "off") {
-      return { text: "Offline", attention: true };
-    }
+    // Intentionally no "Offline" from connect_status — that binary often reads
+    // off while range/SOC are still fresh, so it only causes false alarms.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", attention: true };
     }
-    if (isOn(anyDoor)) return { text: "Door open", attention: true };
-    if (isOn(hood)) return { text: "Bonnet open", attention: true };
-    if (isOn(boot)) return { text: "Boot open", attention: true };
-    if (isOn(anyWindow)) return { text: "Windows open", attention: true };
+    if (isOn(anyDoor)) {
+      return {
+        text: "Door open",
+        attention: openingWarns(anyDoor, { locked, doorLike: true }),
+      };
+    }
+    if (isOn(hood)) {
+      return {
+        text: "Bonnet open",
+        attention: openingWarns(hood, { locked, doorLike: true }),
+      };
+    }
+    if (isOn(boot)) {
+      return {
+        text: "Boot open",
+        attention: openingWarns(boot, { locked, doorLike: true }),
+      };
+    }
+    if (isOn(anyWindow)) {
+      return {
+        text: "Windows open",
+        attention: openingWarns(anyWindow, { locked, doorLike: false }),
+      };
+    }
     if (isOn(charging)) return { text: "Charging", attention: false };
     if (plugged) return { text: "Plugged in", attention: false };
     if (climateOn) return { text: "Climate on", attention: false };
@@ -959,11 +1017,26 @@
     return { text: "", attention: false };
   }
 
-  function deriveChargeTile(charging, plugged, remain, chargeStatus) {
+  function formatChargePower(state) {
+    if (!state || isUnavailable(state)) return null;
+    const n = Number(state.state);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const unit = state.attributes.unit_of_measurement || "kW";
+    const shown = Number.isInteger(n) || Math.abs(n - Math.round(n)) < 0.05
+      ? String(Math.round(n))
+      : n.toFixed(1);
+    return `${shown} ${unit}`;
+  }
+
+  function deriveChargeTile(charging, plugged, remain, chargeStatus, power) {
     if (isOn(charging)) {
+      const bits = [];
+      const kw = formatChargePower(power);
+      if (kw) bits.push(kw);
       if (remain && !isUnavailable(remain) && remain.state) {
-        return `Remaining ${remain.state}`;
+        bits.push(`${remain.state} left`);
       }
+      if (bits.length) return bits.join(" · ");
       return "Charging";
     }
     if (plugged) return "Plugged in";
@@ -972,7 +1045,7 @@
       if (/not\s*charg/i.test(raw)) return "Unplugged";
       return raw;
     }
-    return plugged === false ? "Unplugged" : "Battery";
+    return plugged === false ? "Unplugged" : "Ready";
   }
 
   function deriveClimateTile(climateOn, insideTemp) {
@@ -1024,6 +1097,9 @@
       this._toastTimer = null;
       this._holdTimer = null;
       this._holdFired = false;
+      this._armed = null;
+      this._armTimer = null;
+      this._openWarnTimer = null;
       this._lastImgSrc = null;
       this._activeAngle = null;
       this._lastSignature = "";
@@ -1129,10 +1205,12 @@
       root.innerHTML = `
         <div class="wrap">
           <div class="metrics">
-            <div class="range-row">
-              <div class="range"><span class="range-value">—</span><span class="range-unit">km</span></div>
+            <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
+            <div class="range-line">
+              <span class="range-bolt">⚡︎</span>
+              <span class="range-value">—</span>
+              <span class="range-unit">km</span>
             </div>
-            <div class="status"></div>
           </div>
 
           <div class="hero">
@@ -1186,8 +1264,8 @@
               </div>
             </button>
             <button class="tile" data-action="battery" type="button">
-              <div class="tile-title">Battery</div>
-              <div class="tile-sub">Battery</div>
+              <div class="tile-title">Charge</div>
+              <div class="tile-sub">Ready</div>
               <div class="tile-body">
                 <div class="soc-wrap">
                   <svg viewBox="0 0 84 84" aria-hidden="true">
@@ -1212,9 +1290,9 @@
 
       this._els = {
         root,
+        socHeroValue: root.querySelector(".soc-hero-value"),
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
-        status: root.querySelector(".status"),
         hero: root.querySelector(".hero"),
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
@@ -1300,13 +1378,66 @@
       }
     }
 
-    _showToast(message) {
+    _showToast(message, { ms = 2200, confirm = false } = {}) {
       const toast = this._els.toast;
       if (!toast) return;
       toast.textContent = message;
+      toast.classList.toggle("confirm", !!confirm);
       toast.classList.add("show");
       clearTimeout(this._toastTimer);
-      this._toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+      this._toastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+        toast.classList.remove("confirm");
+      }, ms);
+    }
+
+    _disarm() {
+      clearTimeout(this._armTimer);
+      this._armed = null;
+      this._armTimer = null;
+      if (this._els.lockBtn) this._els.lockBtn.classList.remove("armed");
+      if (this._els.windowsBtn) this._els.windowsBtn.classList.remove("armed");
+      if (this._els.bootBtn) this._els.bootBtn.classList.remove("armed");
+    }
+
+    /** First tap arms; second tap within CONFIRM_MS returns true. */
+    _confirm(key, label) {
+      if (this._armed === key) {
+        this._disarm();
+        return true;
+      }
+      this._disarm();
+      this._armed = key;
+      this._showToast(`Tap again to confirm: ${label}`, {
+        ms: CONFIRM_MS,
+        confirm: true,
+      });
+      const btn =
+        key === "lock"
+          ? this._els.lockBtn
+          : key === "windows"
+            ? this._els.windowsBtn
+            : key === "boot"
+              ? this._els.bootBtn
+              : null;
+      if (btn) btn.classList.add("armed");
+      this._armTimer = setTimeout(() => this._disarm(), CONFIRM_MS);
+      return false;
+    }
+
+    _scheduleOpenWarnRefresh(states) {
+      clearTimeout(this._openWarnTimer);
+      let soonest = Infinity;
+      for (const state of states) {
+        if (!isOn(state)) continue;
+        const remaining = OPEN_WARN_MS - openAgeMs(state);
+        if (remaining > 0 && remaining < soonest) soonest = remaining;
+      }
+      if (!Number.isFinite(soonest) || soonest === Infinity) return;
+      this._openWarnTimer = setTimeout(() => {
+        this._lastSignature = "";
+        this._update();
+      }, soonest + 50);
     }
 
     _moreInfo(entityId) {
@@ -1338,14 +1469,16 @@
       const entityId = this._entities.lock;
       const state = stateObj(this._hass, entityId);
       if (!entityId || !state || this._busy) return;
+      const locked = state.state === "locked";
+      const label = locked ? "Unlock" : "Lock";
+      if (!this._confirm("lock", label)) return;
       this._busy = entityId;
       this._update();
-      const locked = state.state === "locked";
       try {
         await this._callService("lock", locked ? "unlock" : "lock", {
           entity_id: entityId,
         });
-        this._showToast(locked ? "Unlock requested." : "Lock requested.");
+        this._showToast(locked ? "Unlock sent." : "Lock sent.");
       } catch (err) {
         this._showToast(err?.message || "Lock command failed");
       } finally {
@@ -1360,16 +1493,19 @@
       const entityId = open
         ? this._entities.windowsRaise
         : this._entities.windowsLower;
-      await this._pressButton(
-        entityId,
-        open ? "Raising windows." : "Lowering windows."
-      );
+      if (!entityId) return;
+      const label = open ? "Raise windows" : "Lower windows";
+      if (!this._confirm("windows", label)) return;
+      await this._pressButton(entityId, open ? "Raising windows." : "Lowering windows.");
     }
 
     async _toggleBoot() {
       const bootState = stateObj(this._hass, this._entities.bootOpenState);
       const open = bootState && bootState.state === "on";
       const entityId = open ? this._entities.bootClose : this._entities.bootOpen;
+      if (!entityId) return;
+      const label = open ? "Close boot" : "Open boot";
+      if (!this._confirm("boot", label)) return;
       await this._pressButton(entityId, open ? "Closing boot." : "Opening boot.");
     }
 
@@ -1482,6 +1618,7 @@
       const insideTemp = stateObj(this._hass, this._entities.insideTemp);
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
+      const chargePower = stateObj(this._hass, this._entities.chargePower);
       const lock = stateObj(this._hass, this._entities.lock);
       const anyDoor = stateObj(this._hass, this._entities.anyDoor);
       const anyWindow = stateObj(this._hass, this._entities.anyWindow);
@@ -1490,7 +1627,6 @@
       const pluggedAc = stateObj(this._hass, this._entities.pluggedAc);
       const pluggedDc = stateObj(this._hass, this._entities.pluggedDc);
       const tireWarn = stateObj(this._hass, this._entities.tireWarn);
-      const online = stateObj(this._hass, this._entities.online);
       const plugged = isOn(pluggedAc) || isOn(pluggedDc);
 
       const rangeValue =
@@ -1509,6 +1645,7 @@
         !isUnavailable(climate) &&
         !["off", "unavailable", "unknown"].includes(climate.state);
 
+      const locked = !!(lock && lock.state === "locked");
       const vehicleStatus = deriveVehicleStatus({
         lock,
         charging,
@@ -1518,22 +1655,15 @@
         boot,
         hood,
         climateOn,
-        online,
+        locked,
       });
-
-      // Keep a short charge cue under range only while actively charging.
-      let statusText = "";
-      if (isOn(charging)) {
-        statusText = remain && !isUnavailable(remain) && remain.state
-          ? `Charging · ${remain.state}`
-          : "Charging";
-      }
 
       const batterySub = deriveChargeTile(
         charging,
         plugged,
         remain,
-        chargeStatus
+        chargeStatus,
+        chargePower
       );
 
       const hero = resolveHeroImage(
@@ -1544,12 +1674,14 @@
       );
       if (hero.angle) this._activeAngle = hero.angle;
       const img = hero.url;
-      const locked = lock && lock.state === "locked";
       const chargingOn = isOn(charging);
 
+      setText(
+        this._els.socHeroValue,
+        Number.isFinite(soc) ? String(Math.round(soc)) : "—"
+      );
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
-      setText(this._els.status, statusText);
       setText(this._els.vehicleStatus, vehicleStatus.text);
       if (this._els.vehicleStatus) {
         this._els.vehicleStatus.classList.toggle(
@@ -1558,9 +1690,11 @@
         );
       }
 
-      const showDoor = isOn(anyDoor);
-      const showWindow = isOn(anyWindow);
-      const showBoot = isOn(boot);
+      // Alert chips only after the opening has been open a while (or door-like
+      // on a locked car). Status text above can still say "Door open" sooner.
+      const showDoor = openingWarns(anyDoor, { locked, doorLike: true });
+      const showWindow = openingWarns(anyWindow, { locked, doorLike: false });
+      const showBoot = openingWarns(boot, { locked, doorLike: true });
       const showTire = isOn(tireWarn);
       if (this._els.alertDoor) this._els.alertDoor.hidden = !showDoor;
       if (this._els.alertWindow) this._els.alertWindow.hidden = !showWindow;
@@ -1573,6 +1707,7 @@
           showDoor || showWindow || showBoot || showTire
         );
       }
+      this._scheduleOpenWarnRefresh([anyDoor, anyWindow, boot, hood]);
 
       if (this._els.hero) {
         this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
@@ -1644,9 +1779,19 @@
       }
       this._els.powerRing.classList.toggle("on", climateOn);
 
+      const batteryTitle =
+        this._els.batteryTile &&
+        this._els.batteryTile.querySelector(".tile-title");
+      if (batteryTitle) {
+        setText(
+          batteryTitle,
+          chargingOn || plugged ? "Charging" : "Charge"
+        );
+      }
       setText(this._els.batterySub, batterySub);
       this._els.socFill.setAttribute("stroke-dashoffset", String(dashOffset));
       this._els.socBolt.hidden = !chargingOn;
+      // Ring keeps SOC as a glanceable figure; detail lives in the subtitle.
       setText(
         this._els.socPct,
         Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
