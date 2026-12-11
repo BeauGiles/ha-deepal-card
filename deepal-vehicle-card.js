@@ -4,14 +4,103 @@
  * Config:
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
- *   entities:                              # optional overrides
+ *   theme: light | dark | auto             # default: auto (follows HA dark mode)
+ *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
+ *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
+ *   background: soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
+ *     soft (default) = app-like cool gradient (ignored when paint is set unless overridden)
+ *     flat = solid colour
+ *     garage / paint names = dark studio washes from the S07 exterior palette
+ *   angle: sidefront | side | sideback     # which cutout when paint/images has multiple
+ *   image: https://... or /local/...png    # single cutout (overrides paint + entity image)
+ *   images:                                # optional per-angle overrides
+ *     sidefront: https://...
+ *     side: https://...
+ *     sideback: https://...
+ *   entities:                              # optional entity overrides
  *     range: sensor.xxx
  *     soc: sensor.xxx
  *     ...
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.0.0";
+  const CARD_VERSION = "1.3.0";
+
+  const BACKGROUNDS = [
+    "soft",
+    "flat",
+    "garage",
+    "nebula",
+    "celestial",
+    "eclipse",
+    "lunar",
+    "sunset",
+    "cosmic",
+    "comet",
+  ];
+
+  const ANGLES = ["sidefront", "side", "sideback"];
+
+  const wixMedia = (id) => `https://static.wixstatic.com/media/${id}`;
+
+  /** Transparent Deepal HK cutouts (raw PNG, not the /v1/fill AVIF transforms). */
+  const PAINTS = {
+    cosmic: {
+      label: "Cosmic Yellow",
+      background: "cosmic",
+      images: {
+        side: wixMedia("94846b_b4fb9cf0fdc242a5897125d4008f341d~mv2.png"),
+        sidefront: wixMedia("94846b_444b0443885b4aa9ab1a4d3d759a242b~mv2.png"),
+        sideback: wixMedia("94846b_3c7db36140e946c8a78f639c4fe6442a~mv2.png"),
+      },
+    },
+    sunset: {
+      label: "Sunset Orange",
+      background: "sunset",
+      images: {
+        sideback: wixMedia("94846b_d502c63412e0411f87acd85978dd2bbc~mv2.png"),
+      },
+    },
+    lunar: {
+      label: "Lunar Grey",
+      background: "lunar",
+      images: {
+        sideback: wixMedia("94846b_1d76b2ce5c934255a1faa838f0049a3f~mv2.png"),
+      },
+    },
+    eclipse: {
+      label: "Eclipse Black",
+      background: "eclipse",
+      images: {
+        sideback: wixMedia("94846b_bdc3ba0043bd4853bf4fa6be8d14c9a3~mv2.png"),
+      },
+    },
+    comet: {
+      label: "Comet White",
+      background: "comet",
+      images: {
+        sideback: wixMedia("94846b_e762ccdf622e48a587aff35e07920c02~mv2.png"),
+      },
+    },
+    celestial: {
+      label: "Celestial Blue",
+      background: "celestial",
+      images: {
+        sideback: wixMedia("94846b_86b0de3d254a425ea1a970f34e54389c~mv2.png"),
+      },
+    },
+  };
+
+  const PAINT_ALIASES = {
+    yellow: "cosmic",
+    green: "cosmic",
+    orange: "sunset",
+    grey: "lunar",
+    gray: "lunar",
+    black: "eclipse",
+    white: "comet",
+    blue: "celestial",
+  };
 
   /** @type {Array<{key: string, domain: string, slot: string}>} */
   const ENTITY_SLOTS = [
@@ -21,7 +110,6 @@
     { key: "charge_status", domain: "binary_sensor", slot: "charging" },
     { key: "last_updated_at", domain: "sensor", slot: "lastUpdated" },
     { key: "vehicle_image", domain: "image", slot: "image" },
-    { key: "connect_status", domain: "binary_sensor", slot: "connected" },
     { key: "doors_lock", domain: "lock", slot: "lock" },
     { key: "windows_lower", domain: "button", slot: "windowsLower" },
     { key: "windows_raise", domain: "button", slot: "windowsRaise" },
@@ -45,8 +133,6 @@
     last_updated_at: "lastUpdated",
     image: "image",
     vehicle_image: "image",
-    connected: "connected",
-    connect_status: "connected",
     lock: "lock",
     doors: "lock",
     windows_lower: "windowsLower",
@@ -66,30 +152,262 @@
     trunk: "bootOpenState",
   };
 
+  const SOC_RADIUS = 34;
+  const SOC_CIRCUMFERENCE = 2 * Math.PI * SOC_RADIUS;
+
   const STYLE = `
     :host {
       display: block;
       --deepal-bg: #f0f2f5;
+      --deepal-bg-top: #eef5fb;
+      --deepal-bg-mid: #f5f7fa;
+      --deepal-bg-bottom: #e6ebf1;
       --deepal-card: #ffffff;
       --deepal-text: #111111;
       --deepal-subtext: #5a5a5c;
       --deepal-muted: #999999;
       --deepal-accent: #3c44ed;
       --deepal-battery: #4ed9c2;
+      --deepal-border: #e5e7eb;
+      --deepal-btn-bg: #ffffff;
+      --deepal-btn-hover: #cfd4dc;
+      --deepal-btn-active: #f8fafc;
+      --deepal-ring-track: #e8ecef;
+      --deepal-power-ring: #eceff3;
+      --deepal-power-outer: #f1f3f6;
+      --deepal-hero-placeholder: rgba(255, 255, 255, 0.55);
+      --deepal-toast-bg: rgba(17, 17, 17, 0.88);
       --deepal-radius: 22px;
       --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
+      --deepal-wrap-bg: linear-gradient(
+        165deg,
+        var(--deepal-bg-top) 0%,
+        var(--deepal-bg-mid) 42%,
+        var(--deepal-bg-bottom) 100%
+      );
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: var(--deepal-text);
     }
 
+    :host([data-theme="dark"]) {
+      --deepal-bg: #14171c;
+      --deepal-bg-top: #1c2330;
+      --deepal-bg-mid: #151a22;
+      --deepal-bg-bottom: #0b0d11;
+      --deepal-card: #22262e;
+      --deepal-text: #f2f4f7;
+      --deepal-subtext: #9aa3ad;
+      --deepal-muted: #7a8490;
+      --deepal-accent: #6b8cff;
+      --deepal-battery: #4ed9c2;
+      --deepal-border: #343b46;
+      --deepal-btn-bg: #2a303a;
+      --deepal-btn-hover: #3a4250;
+      --deepal-btn-active: #1c2027;
+      --deepal-ring-track: #343b46;
+      --deepal-power-ring: #343b46;
+      --deepal-power-outer: #2a303a;
+      --deepal-hero-placeholder: rgba(34, 38, 46, 0.85);
+      --deepal-toast-bg: rgba(0, 0, 0, 0.82);
+      --deepal-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+      --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+      --deepal-wrap-bg: linear-gradient(
+        165deg,
+        var(--deepal-bg-top) 0%,
+        var(--deepal-bg-mid) 48%,
+        var(--deepal-bg-bottom) 100%
+      );
+    }
+
+    /* Flat solid fill instead of gradient */
+    :host([data-background="flat"]) {
+      --deepal-wrap-bg: var(--deepal-bg);
+    }
+
+    :host([data-theme="dark"][data-background="flat"]) {
+      --deepal-wrap-bg: var(--deepal-bg);
+    }
+
+    /* Shared dark-studio chrome used by garage + S07 paint washes */
+    :host([data-background="garage"]),
+    :host([data-background="nebula"]),
+    :host([data-background="celestial"]),
+    :host([data-background="eclipse"]),
+    :host([data-background="lunar"]),
+    :host([data-background="sunset"]),
+    :host([data-background="cosmic"]),
+    :host([data-background="comet"]) {
+      --deepal-card: rgba(18, 22, 20, 0.72);
+      --deepal-text: #f4f6f4;
+      --deepal-subtext: #b7c0b8;
+      --deepal-muted: #8d978e;
+      --deepal-border: rgba(255, 255, 255, 0.12);
+      --deepal-btn-bg: rgba(255, 255, 255, 0.08);
+      --deepal-btn-hover: rgba(255, 255, 255, 0.16);
+      --deepal-btn-active: rgba(0, 0, 0, 0.2);
+      --deepal-ring-track: rgba(255, 255, 255, 0.14);
+      --deepal-power-ring: rgba(255, 255, 255, 0.16);
+      --deepal-power-outer: rgba(255, 255, 255, 0.08);
+      --deepal-hero-placeholder: rgba(255, 255, 255, 0.08);
+      --deepal-toast-bg: rgba(0, 0, 0, 0.78);
+      --deepal-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+      --deepal-hero-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.4));
+    }
+
+    /* Garage / Nebula Green — dark olive-teal studio (replaces a flat olive slab) */
+    :host([data-background="garage"]),
+    :host([data-background="nebula"]) {
+      --deepal-bg: #2f3a32;
+      --deepal-accent: #9dce6a;
+      --deepal-battery: #b6e05a;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 28%,
+          #4a5a4c 0%,
+          #323e34 42%,
+          #1e2720 78%,
+          #141a16 100%
+        ),
+        linear-gradient(180deg, #3a483c 0%, #243028 100%);
+    }
+
+    /* Celestial Blue */
+    :host([data-background="celestial"]) {
+      --deepal-bg: #1a2740;
+      --deepal-accent: #6ea8ff;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 26%,
+          #3a5f9a 0%,
+          #243a66 40%,
+          #152238 76%,
+          #0c1422 100%
+        ),
+        linear-gradient(180deg, #2a4570 0%, #121c30 100%);
+    }
+
+    /* Eclipse Black */
+    :host([data-background="eclipse"]) {
+      --deepal-bg: #121214;
+      --deepal-accent: #c8cdd6;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 24%,
+          #3a3c42 0%,
+          #1e2026 45%,
+          #101114 78%,
+          #070809 100%
+        ),
+        linear-gradient(180deg, #25272d 0%, #0c0d10 100%);
+    }
+
+    /* Lunar Grey */
+    :host([data-background="lunar"]) {
+      --deepal-bg: #2a2e34;
+      --deepal-accent: #aeb6c2;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 26%,
+          #6a717c 0%,
+          #3e444e 42%,
+          #232830 76%,
+          #14171c 100%
+        ),
+        linear-gradient(180deg, #4a505a 0%, #1a1e24 100%);
+    }
+
+    /* Sunset Orange */
+    :host([data-background="sunset"]) {
+      --deepal-bg: #2c1c16;
+      --deepal-accent: #ff8a4c;
+      --deepal-battery: #ffb454;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 28%,
+          #8a4a2e 0%,
+          #4a281c 44%,
+          #241510 76%,
+          #120c09 100%
+        ),
+        linear-gradient(180deg, #5a3020 0%, #1a100c 100%);
+    }
+
+    /* Cosmic Yellow */
+    :host([data-background="cosmic"]) {
+      --deepal-bg: #22260f;
+      --deepal-accent: #d6e05a;
+      --deepal-battery: #c8f06a;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 28%,
+          #6a7028 0%,
+          #3a4018 44%,
+          #1e2210 76%,
+          #101208 100%
+        ),
+        linear-gradient(180deg, #4a5020 0%, #16180c 100%);
+    }
+
+    /* Comet White */
+    :host([data-background="comet"]) {
+      --deepal-bg: #2a3038;
+      --deepal-accent: #e8ecf2;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 26%,
+          #8a929c 0%,
+          #4a5460 42%,
+          #2a323c 76%,
+          #161a20 100%
+        ),
+        linear-gradient(180deg, #5a646e 0%, #1c2228 100%);
+    }
+
     .wrap {
-      background: linear-gradient(180deg, #f7f8fa 0%, var(--deepal-bg) 40%, #e8ecf1 100%);
+      background: var(--deepal-wrap-bg);
       border-radius: var(--deepal-radius);
       padding: 20px 18px 18px;
       box-sizing: border-box;
       position: relative;
       overflow: hidden;
       min-height: 520px;
+    }
+
+    .wrap::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        90% 55% at 50% 18%,
+        rgba(255, 255, 255, 0.35) 0%,
+        rgba(255, 255, 255, 0) 70%
+      );
+      opacity: 0.55;
+    }
+
+    :host([data-theme="dark"]) .wrap::before,
+    :host([data-background="garage"]) .wrap::before,
+    :host([data-background="nebula"]) .wrap::before,
+    :host([data-background="celestial"]) .wrap::before,
+    :host([data-background="eclipse"]) .wrap::before,
+    :host([data-background="lunar"]) .wrap::before,
+    :host([data-background="sunset"]) .wrap::before,
+    :host([data-background="cosmic"]) .wrap::before,
+    :host([data-background="comet"]) .wrap::before {
+      background: radial-gradient(
+        90% 55% at 50% 12%,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(255, 255, 255, 0) 68%
+      );
+      opacity: 1;
+    }
+
+    :host([data-background="flat"]) .wrap::before {
+      display: none;
+    }
+
+    .wrap > * {
+      position: relative;
+      z-index: 1;
     }
 
     .metrics {
@@ -115,20 +433,10 @@
       margin-left: 2px;
     }
 
-    .bt-dot {
-      width: 18px;
-      height: 18px;
-      color: var(--deepal-accent);
-      opacity: 0.85;
-    }
-
     .updated {
       margin-top: 6px;
       font-size: 13px;
       color: var(--deepal-subtext);
-      display: flex;
-      align-items: center;
-      gap: 4px;
     }
 
     .status {
@@ -136,6 +444,11 @@
       font-size: 14px;
       color: var(--deepal-muted);
       font-weight: 500;
+      min-height: 1.2em;
+    }
+
+    .status:empty {
+      display: none;
     }
 
     .hero {
@@ -147,20 +460,30 @@
       position: relative;
     }
 
+    .hero.cycle {
+      cursor: pointer;
+    }
+
     .hero img {
       max-width: 100%;
       max-height: 200px;
       object-fit: contain;
-      filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
+      filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+
+    .hero img[hidden],
+    .hero-placeholder[hidden] {
+      display: none !important;
     }
 
     .hero-placeholder {
       width: 72%;
       height: 120px;
       border-radius: 16px;
-      background: rgba(255, 255, 255, 0.55);
+      background: var(--deepal-hero-placeholder);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -179,7 +502,6 @@
     .controls-head {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       margin-bottom: 14px;
       padding: 0 2px;
     }
@@ -187,27 +509,6 @@
     .controls-title {
       font-size: 15px;
       font-weight: 600;
-    }
-
-    .conn-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #f3f4f6;
-      border-radius: 999px;
-      padding: 5px 10px;
-      font-size: 12px;
-      color: var(--deepal-subtext);
-    }
-
-    .conn-pill.on {
-      color: var(--deepal-accent);
-    }
-
-    .conn-pill ha-icon {
-      --mdc-icon-size: 14px;
-      width: 14px;
-      height: 14px;
     }
 
     .btn-row {
@@ -218,8 +519,8 @@
 
     .ctrl-btn {
       appearance: none;
-      border: 1px solid #e5e7eb;
-      background: #fff;
+      border: 1px solid var(--deepal-border);
+      background: var(--deepal-btn-bg);
       border-radius: 999px;
       width: 100%;
       aspect-ratio: 1;
@@ -231,15 +532,16 @@
       transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
       color: var(--deepal-text);
       padding: 0;
+      position: relative;
     }
 
     .ctrl-btn:hover {
-      border-color: #cfd4dc;
+      border-color: var(--deepal-btn-hover);
     }
 
     .ctrl-btn:active {
       transform: scale(0.94);
-      background: #f8fafc;
+      background: var(--deepal-btn-active);
     }
 
     .ctrl-btn:disabled {
@@ -258,13 +560,9 @@
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      border: 2px solid #e5e7eb;
+      border: 2px solid var(--deepal-border);
       border-top-color: var(--deepal-accent);
       animation: spin 0.8s linear infinite;
-    }
-
-    .ctrl-btn {
-      position: relative;
     }
 
     .ctrl-btn.busy ha-icon {
@@ -332,7 +630,7 @@
       width: 72px;
       height: 72px;
       border-radius: 50%;
-      border: 3px solid #eceff3;
+      border: 3px solid var(--deepal-power-ring);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -345,7 +643,7 @@
       position: absolute;
       inset: -7px;
       border-radius: 50%;
-      border: 2px solid #f1f3f6;
+      border: 2px solid var(--deepal-power-outer);
     }
 
     .power-ring ha-icon {
@@ -373,7 +671,7 @@
 
     .soc-track {
       fill: none;
-      stroke: #e8ecef;
+      stroke: var(--deepal-ring-track);
       stroke-width: 7;
     }
 
@@ -396,12 +694,16 @@
       line-height: 1.1;
     }
 
-    .soc-center ha-icon {
+    .soc-bolt {
       --mdc-icon-size: 14px;
       width: 14px;
       height: 14px;
       color: var(--deepal-battery);
       margin-bottom: 2px;
+    }
+
+    .soc-bolt[hidden] {
+      display: none !important;
     }
 
     .soc-pct {
@@ -414,7 +716,7 @@
       left: 50%;
       bottom: 22px;
       transform: translateX(-50%) translateY(12px);
-      background: rgba(17, 17, 17, 0.88);
+      background: var(--deepal-toast-bg);
       color: #fff;
       padding: 10px 16px;
       border-radius: 10px;
@@ -476,19 +778,117 @@
     return `Cabin ${state.state}${unit.includes("°") ? unit : ` ${unit}`}`;
   }
 
-  function imageUrl(hass, entityId) {
+  function isHttpUrl(value) {
+    return (
+      typeof value === "string" &&
+      (/^https?:\/\//i.test(value) || value.startsWith("/"))
+    );
+  }
+
+  /** Prefer raw Wix media PNGs — /v1/fill AVIF transforms flatten transparency. */
+  function normalizeMediaUrl(value) {
+    if (!isHttpUrl(value)) return null;
+    const match = String(value).match(
+      /^(https?:\/\/static\.wixstatic\.com\/media\/[^/?#]+)/i
+    );
+    return match ? match[1] : value;
+  }
+
+  function paintKey(value) {
+    if (!value || typeof value !== "string") return null;
+    const key = value.trim().toLowerCase().replace(/\s+/g, "_");
+    const aliased = PAINT_ALIASES[key] || key;
+    return PAINTS[aliased] ? aliased : null;
+  }
+
+  function paintSpec(config) {
+    const key = paintKey(config && config.paint);
+    return key ? PAINTS[key] : null;
+  }
+
+  function mergedPaintImages(config) {
+    const paint = paintSpec(config);
+    const overrides =
+      config && config.images && typeof config.images === "object"
+        ? config.images
+        : {};
+    /** @type {Record<string, string>} */
+    const merged = { ...(paint ? paint.images : {}), ...overrides };
+    /** @type {Record<string, string>} */
+    const out = {};
+    for (const [angle, url] of Object.entries(merged)) {
+      const normalized = normalizeMediaUrl(url);
+      if (normalized) out[angle] = normalized;
+    }
+    return out;
+  }
+
+  function availableAngles(config) {
+    const images = mergedPaintImages(config);
+    return ANGLES.filter((angle) => !!images[angle]);
+  }
+
+  function resolveAngle(config, current) {
+    const angles = availableAngles(config);
+    if (!angles.length) return null;
+    const preferred = (
+      current ||
+      (config && config.angle) ||
+      "sidefront"
+    )
+      .toString()
+      .trim()
+      .toLowerCase();
+    if (angles.includes(preferred)) return preferred;
+    return angles[0];
+  }
+
+  function entityImageUrl(hass, entityId) {
     const state = stateObj(hass, entityId);
     if (!state || isUnavailable(state)) return null;
     const token = state.attributes.access_token;
     if (!token) return state.attributes.entity_picture || null;
-    const ts = state.attributes.entity_picture
-      ? ""
-      : `&t=${encodeURIComponent(state.state)}`;
-    return `/api/image_proxy/${entityId}?token=${token}${ts}`;
+    // Stable URL: omit timestamp so the browser can keep the cached image.
+    return `/api/image_proxy/${entityId}?token=${token}`;
+  }
+
+  function resolveHeroImage(hass, config, entityId, angle) {
+    const single = normalizeMediaUrl(config && config.image);
+    if (single) return { url: single, angle: null, angles: [] };
+
+    const images = mergedPaintImages(config);
+    const angles = ANGLES.filter((name) => !!images[name]);
+    if (angles.length) {
+      const chosen = resolveAngle(config, angle);
+      return { url: images[chosen], angle: chosen, angles };
+    }
+
+    return { url: entityImageUrl(hass, entityId), angle: null, angles: [] };
   }
 
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
     node.dispatchEvent(new CustomEvent(type, { detail, bubbles, composed }));
+  }
+
+  function setText(el, value) {
+    if (!el) return;
+    const next = value == null ? "" : String(value);
+    if (el.textContent !== next) el.textContent = next;
+  }
+
+  function setIcon(el, icon) {
+    if (!el) return;
+    if (el.getAttribute("icon") !== icon) el.setAttribute("icon", icon);
+  }
+
+  function setBusy(btn, busy) {
+    if (!btn) return;
+    btn.classList.toggle("busy", !!busy);
+  }
+
+  function setDisabled(btn, disabled) {
+    if (!btn) return;
+    if (btn.disabled !== !!disabled) btn.disabled = !!disabled;
   }
 
   class DeepalVehicleCard extends HTMLElement {
@@ -502,14 +902,28 @@
       /** @type {Record<string, string>} */
       this._entities = {};
       this._registryPromise = null;
+      this._resolvePending = false;
+      this._domReady = false;
+      this._handlersBound = false;
       this._busy = null;
       this._toastTimer = null;
       this._holdTimer = null;
       this._holdFired = false;
+      this._lastImgSrc = null;
+      this._activeAngle = null;
+      this._lastSignature = "";
+      this._els = {};
     }
 
     static getStubConfig() {
-      return { entity: "" };
+      return {
+        entity: "",
+        theme: "auto",
+        background: "soft",
+        paint: "",
+        angle: "sidefront",
+        image: "",
+      };
     }
 
     static getConfigElement() {
@@ -523,20 +937,36 @@
       if (!config.entity && !(config.entities && Object.keys(config.entities).length)) {
         throw new Error("Set entity to any Deepal entity for this car");
       }
-      this._config = { ...config };
+      this._config = {
+        theme: "auto",
+        background: "soft",
+        paint: "",
+        angle: "sidefront",
+        image: "",
+        ...config,
+      };
       this._entities = {};
       this._registryPromise = null;
-      this._render();
+      this._lastSignature = "";
+      this._lastImgSrc = null;
+      this._activeAngle = resolveAngle(this._config, this._config.angle);
+      this._ensureDom();
+      this._applyTheme();
+      if (this._hass) {
+        this._resolveEntities().then(() => this._update());
+      }
     }
 
     set hass(hass) {
-      const first = !this._hass;
       this._hass = hass;
-      if (first || this._needsResolve()) {
-        this._resolveEntities().then(() => this._render());
-      } else {
-        this._render();
+      this._applyTheme();
+      if (!this._config) return;
+      this._ensureDom();
+      if (!Object.keys(this._entities).length) {
+        this._resolveEntities().then(() => this._update());
+        return;
       }
+      this._update();
     }
 
     get hass() {
@@ -547,65 +977,198 @@
       return 8;
     }
 
-    _needsResolve() {
-      return !this._entities.range && !this._entities.soc && !!this._config;
+    _themeMode() {
+      const theme = (this._config && this._config.theme) || "auto";
+      if (theme === "dark" || theme === "light") return theme;
+      const dark =
+        !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+      return dark ? "dark" : "light";
+    }
+
+    _backgroundMode() {
+      const value = ((this._config && this._config.background) || "soft")
+        .toString()
+        .toLowerCase()
+        .trim();
+      const paint = paintSpec(this._config);
+      // Paint drives the studio wash unless the user picked a non-default background.
+      if (paint && (!this._config.background || value === "soft")) {
+        return paint.background;
+      }
+      return BACKGROUNDS.includes(value) ? value : "soft";
+    }
+
+    _applyTheme() {
+      this.setAttribute("data-theme", this._themeMode());
+      this.setAttribute("data-background", this._backgroundMode());
+    }
+
+    _ensureDom() {
+      if (this._domReady) return;
+      const style = document.createElement("style");
+      style.textContent = STYLE;
+      this.shadowRoot.append(style);
+
+      const root = document.createElement("div");
+      root.className = "root";
+      root.innerHTML = `
+        <div class="wrap">
+          <div class="metrics">
+            <div class="range-row">
+              <div class="range"><span class="range-value">—</span><span class="range-unit">km</span></div>
+            </div>
+            <div class="updated">Updated —</div>
+            <div class="status"></div>
+          </div>
+
+          <div class="hero">
+            <img class="hero-img" alt="Vehicle" hidden />
+            <div class="hero-placeholder">Vehicle image</div>
+          </div>
+
+          <div class="controls">
+            <div class="controls-head">
+              <div class="controls-title">Vehicle control</div>
+            </div>
+            <div class="btn-row">
+              <button class="ctrl-btn" data-action="lock" disabled title="Lock / unlock">
+                <ha-icon icon="mdi:lock"></ha-icon>
+              </button>
+              <button class="ctrl-btn" data-action="windows" disabled title="Windows">
+                <ha-icon icon="mdi:car-door"></ha-icon>
+              </button>
+              <button class="ctrl-btn" data-action="boot" disabled title="Boot">
+                <ha-icon icon="mdi:car-back"></ha-icon>
+              </button>
+              <button class="ctrl-btn" data-action="find" disabled title="Flash lights (hold for horn)">
+                <ha-icon icon="mdi:car-parking-lights"></ha-icon>
+              </button>
+            </div>
+          </div>
+
+          <div class="tiles">
+            <button class="tile" data-action="temp" type="button">
+              <div class="tile-title">Temperature</div>
+              <div class="tile-sub">Cabin —</div>
+              <div class="tile-body">
+                <div class="power-ring">
+                  <ha-icon icon="mdi:power"></ha-icon>
+                </div>
+              </div>
+            </button>
+            <button class="tile" data-action="battery" type="button">
+              <div class="tile-title">Battery</div>
+              <div class="tile-sub">Battery</div>
+              <div class="tile-body">
+                <div class="soc-wrap">
+                  <svg viewBox="0 0 84 84" aria-hidden="true">
+                    <circle class="soc-track" cx="42" cy="42" r="${SOC_RADIUS}"></circle>
+                    <circle class="soc-fill" cx="42" cy="42" r="${SOC_RADIUS}"
+                      stroke-dasharray="${SOC_CIRCUMFERENCE}"
+                      stroke-dashoffset="${SOC_CIRCUMFERENCE}"></circle>
+                  </svg>
+                  <div class="soc-center">
+                    <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
+                    <div class="soc-pct">—</div>
+                  </div>
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div class="toast"></div>
+        </div>
+      `;
+      this.shadowRoot.append(root);
+
+      this._els = {
+        root,
+        rangeValue: root.querySelector(".range-value"),
+        rangeUnit: root.querySelector(".range-unit"),
+        updated: root.querySelector(".updated"),
+        status: root.querySelector(".status"),
+        hero: root.querySelector(".hero"),
+        heroImg: root.querySelector(".hero-img"),
+        heroPlaceholder: root.querySelector(".hero-placeholder"),
+        lockBtn: root.querySelector('[data-action="lock"]'),
+        lockIcon: root.querySelector('[data-action="lock"] ha-icon'),
+        windowsBtn: root.querySelector('[data-action="windows"]'),
+        bootBtn: root.querySelector('[data-action="boot"]'),
+        findBtn: root.querySelector('[data-action="find"]'),
+        tempTile: root.querySelector('[data-action="temp"]'),
+        tempSub: root.querySelector('[data-action="temp"] .tile-sub'),
+        powerRing: root.querySelector(".power-ring"),
+        batteryTile: root.querySelector('[data-action="battery"]'),
+        batterySub: root.querySelector('[data-action="battery"] .tile-sub'),
+        socFill: root.querySelector(".soc-fill"),
+        socBolt: root.querySelector(".soc-bolt"),
+        socPct: root.querySelector(".soc-pct"),
+        toast: root.querySelector(".toast"),
+      };
+
+      this._bindControlHandlers();
+      this._domReady = true;
     }
 
     async _resolveEntities() {
-      if (!this._hass || !this._config) return;
-
-      /** @type {Record<string, string>} */
-      const resolved = {};
-      const overrides = this._config.entities || {};
-      for (const [rawKey, entityId] of Object.entries(overrides)) {
-        const slot = SLOT_OVERRIDE_KEYS[rawKey] || rawKey;
-        if (typeof entityId === "string" && entityId) {
-          resolved[slot] = entityId;
-        }
-      }
-
-      const anchor = this._config.entity;
-      if (anchor) {
-        try {
-          if (!this._registryPromise) {
-            this._registryPromise = this._hass.callWS({
-              type: "config/entity_registry/list",
-            });
+      if (!this._hass || !this._config || this._resolvePending) return;
+      this._resolvePending = true;
+      try {
+        /** @type {Record<string, string>} */
+        const resolved = {};
+        const overrides = this._config.entities || {};
+        for (const [rawKey, entityId] of Object.entries(overrides)) {
+          const slot = SLOT_OVERRIDE_KEYS[rawKey] || rawKey;
+          if (typeof entityId === "string" && entityId) {
+            resolved[slot] = entityId;
           }
-          const registry = await this._registryPromise;
-          const anchorEntry = registry.find((item) => item.entity_id === anchor);
-          if (anchorEntry && anchorEntry.device_id) {
-            const siblings = registry.filter(
-              (item) => item.device_id === anchorEntry.device_id
-            );
-            for (const spec of ENTITY_SLOTS) {
-              if (resolved[spec.slot]) continue;
-              const match = siblings.find((item) => {
-                if (!item.entity_id.startsWith(`${spec.domain}.`)) return false;
-                const uid = item.unique_id || "";
-                return uid === spec.key || uid.endsWith(`_${spec.key}`);
+        }
+
+        const anchor = this._config.entity;
+        if (anchor) {
+          try {
+            if (!this._registryPromise) {
+              this._registryPromise = this._hass.callWS({
+                type: "config/entity_registry/list",
               });
-              if (match) {
-                resolved[spec.slot] = match.entity_id;
+            }
+            const registry = await this._registryPromise;
+            const anchorEntry = registry.find((item) => item.entity_id === anchor);
+            if (anchorEntry && anchorEntry.device_id) {
+              const siblings = registry.filter(
+                (item) => item.device_id === anchorEntry.device_id
+              );
+              for (const spec of ENTITY_SLOTS) {
+                if (resolved[spec.slot]) continue;
+                const match = siblings.find((item) => {
+                  if (!item.entity_id.startsWith(`${spec.domain}.`)) return false;
+                  const uid = item.unique_id || "";
+                  return uid === spec.key || uid.endsWith(`_${spec.key}`);
+                });
+                if (match) {
+                  resolved[spec.slot] = match.entity_id;
+                }
               }
             }
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.warn("deepal-vehicle-card: entity registry lookup failed", err);
           }
-        } catch (err) {
-          // eslint-disable-next-line no-console
-          console.warn("deepal-vehicle-card: entity registry lookup failed", err);
+
+          if (!resolved.range && anchor.startsWith("sensor.")) {
+            resolved.range = anchor;
+          }
         }
 
-        // Fallback: if range wasn't filled, use the anchor when it is a sensor.
-        if (!resolved.range && anchor.startsWith("sensor.")) {
-          resolved.range = anchor;
-        }
+        this._entities = resolved;
+        this._lastSignature = "";
+      } finally {
+        this._resolvePending = false;
       }
-
-      this._entities = resolved;
     }
 
     _showToast(message) {
-      const toast = this.shadowRoot.querySelector(".toast");
+      const toast = this._els.toast;
       if (!toast) return;
       toast.textContent = message;
       toast.classList.add("show");
@@ -626,7 +1189,7 @@
     async _pressButton(entityId, label) {
       if (!entityId || this._busy) return;
       this._busy = entityId;
-      this._render();
+      this._update();
       try {
         await this._callService("button", "press", { entity_id: entityId });
         if (label) this._showToast(label);
@@ -634,7 +1197,7 @@
         this._showToast(err?.message || "Command failed");
       } finally {
         this._busy = null;
-        this._render();
+        this._update();
       }
     }
 
@@ -643,7 +1206,7 @@
       const state = stateObj(this._hass, entityId);
       if (!entityId || !state || this._busy) return;
       this._busy = entityId;
-      this._render();
+      this._update();
       const locked = state.state === "locked";
       try {
         await this._callService("lock", locked ? "unlock" : "lock", {
@@ -654,7 +1217,7 @@
         this._showToast(err?.message || "Lock command failed");
       } finally {
         this._busy = null;
-        this._render();
+        this._update();
       }
     }
 
@@ -677,20 +1240,33 @@
       await this._pressButton(entityId, open ? "Closing boot." : "Opening boot.");
     }
 
-    _bindControlHandlers(root) {
-      const lockBtn = root.querySelector('[data-action="lock"]');
-      if (lockBtn) {
-        lockBtn.onclick = () => this._toggleLock();
-      }
-      const windowsBtn = root.querySelector('[data-action="windows"]');
-      if (windowsBtn) {
-        windowsBtn.onclick = () => this._toggleWindows();
-      }
-      const bootBtn = root.querySelector('[data-action="boot"]');
-      if (bootBtn) {
-        bootBtn.onclick = () => this._toggleBoot();
-      }
-      const findBtn = root.querySelector('[data-action="find"]');
+    _cycleHeroAngle() {
+      const angles = availableAngles(this._config);
+      if (angles.length < 2) return;
+      const current = resolveAngle(this._config, this._activeAngle);
+      const index = Math.max(0, angles.indexOf(current));
+      this._activeAngle = angles[(index + 1) % angles.length];
+      this._lastSignature = "";
+      this._update();
+    }
+
+    _bindControlHandlers() {
+      if (this._handlersBound) return;
+      const {
+        hero,
+        lockBtn,
+        windowsBtn,
+        bootBtn,
+        findBtn,
+        tempTile,
+        batteryTile,
+      } = this._els;
+
+      if (hero) hero.onclick = () => this._cycleHeroAngle();
+      if (lockBtn) lockBtn.onclick = () => this._toggleLock();
+      if (windowsBtn) windowsBtn.onclick = () => this._toggleWindows();
+      if (bootBtn) bootBtn.onclick = () => this._toggleBoot();
+
       if (findBtn) {
         findBtn.onpointerdown = () => {
           this._holdFired = false;
@@ -714,42 +1290,46 @@
         findBtn.onpointercancel = cancelHold;
       }
 
-      const tempTile = root.querySelector('[data-action="temp"]');
       if (tempTile) {
         tempTile.onclick = () =>
           this._moreInfo(this._entities.climate || this._entities.insideTemp);
       }
-      const batteryTile = root.querySelector('[data-action="battery"]');
       if (batteryTile) {
         batteryTile.onclick = () =>
           this._moreInfo(this._entities.soc || this._entities.chargeStatus);
       }
+
+      this._handlersBound = true;
     }
 
-    _render() {
-      if (!this._config) return;
+    _signature() {
+      const ids = Object.values(this._entities).filter(Boolean);
+      const parts = ids.map((id) => {
+        const st = this._hass.states[id];
+        if (!st) return `${id}:missing`;
+        return `${id}:${st.state}:${st.last_updated || ""}`;
+      });
+      parts.push(`busy:${this._busy || ""}`);
+      parts.push(`theme:${this._themeMode()}`);
+      parts.push(`background:${this._backgroundMode()}`);
+      parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
+      parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
+      parts.push(`image:${(this._config && this._config.image) || ""}`);
+      return parts.join("|");
+    }
 
-      if (!this.shadowRoot.querySelector("style")) {
-        const style = document.createElement("style");
-        style.textContent = STYLE;
-        this.shadowRoot.append(style);
-        const container = document.createElement("div");
-        container.className = "root";
-        this.shadowRoot.append(container);
-      }
+    _update() {
+      if (!this._config || !this._hass || !this._domReady) return;
 
-      const root = this.shadowRoot.querySelector(".root");
-      if (!this._hass) {
-        root.innerHTML = `<div class="wrap"><div class="error">Waiting for Home Assistant…</div></div>`;
-        return;
-      }
+      const signature = this._signature();
+      if (signature === this._lastSignature) return;
+      this._lastSignature = signature;
 
       const rangeState = stateObj(this._hass, this._entities.range);
       const socState = stateObj(this._hass, this._entities.soc);
       const chargeStatus = stateObj(this._hass, this._entities.chargeStatus);
       const charging = stateObj(this._hass, this._entities.charging);
       const lastUpdated = stateObj(this._hass, this._entities.lastUpdated);
-      const connected = stateObj(this._hass, this._entities.connected);
       const insideTemp = stateObj(this._hass, this._entities.insideTemp);
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
@@ -771,9 +1351,7 @@
 
       const soc = socState && !isUnavailable(socState) ? Number(socState.state) : NaN;
       const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : 0;
-      const radius = 34;
-      const circumference = 2 * Math.PI * radius;
-      const dashOffset = circumference * (1 - socPct / 100);
+      const dashOffset = SOC_CIRCUMFERENCE * (1 - socPct / 100);
 
       const climateOn =
         climate &&
@@ -791,126 +1369,84 @@
         batterySub = chargeStatus.state;
       }
 
-      const img = imageUrl(this._hass, this._entities.image);
-      const connectedOn = connected && connected.state === "on";
+      const hero = resolveHeroImage(
+        this._hass,
+        this._config,
+        this._entities.image,
+        this._activeAngle
+      );
+      if (hero.angle) this._activeAngle = hero.angle;
+      const img = hero.url;
       const locked = lock && lock.state === "locked";
+      const chargingOn = !!(charging && charging.state === "on");
 
-      const busyClass = (...entityIds) =>
-        entityIds.some((entityId) => entityId && this._busy === entityId)
-          ? " busy"
-          : "";
+      setText(this._els.rangeValue, rangeValue);
+      setText(this._els.rangeUnit, rangeUnit);
+      setText(this._els.updated, formatUpdated(lastUpdated));
+      setText(this._els.status, statusText);
 
-      root.innerHTML = `
-        <div class="wrap">
-          <div class="metrics">
-            <div class="range-row">
-              <div class="range">${rangeValue}<span class="range-unit">${rangeUnit}</span></div>
-              ${
-                connected
-                  ? `<ha-icon class="bt-dot" icon="${
-                      connectedOn ? "mdi:bluetooth" : "mdi:bluetooth-off"
-                    }"></ha-icon>`
-                  : ""
-              }
-            </div>
-            <div class="updated">${formatUpdated(lastUpdated)}</div>
-            ${statusText ? `<div class="status">${statusText}</div>` : ""}
-          </div>
+      if (this._els.hero) {
+        this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
+        this._els.hero.title =
+          hero.angles.length > 1 ? "Tap to change angle" : "";
+      }
 
-          <div class="hero">
-            ${
-              img
-                ? `<img src="${img}" alt="Vehicle" />`
-                : `<div class="hero-placeholder">Vehicle image</div>`
-            }
-          </div>
+      if (img) {
+        if (img !== this._lastImgSrc) {
+          this._els.heroImg.src = img;
+          this._lastImgSrc = img;
+        }
+        this._els.heroImg.hidden = false;
+        this._els.heroPlaceholder.hidden = true;
+      } else {
+        this._els.heroImg.hidden = true;
+        this._els.heroPlaceholder.hidden = false;
+      }
 
-          <div class="controls">
-            <div class="controls-head">
-              <div class="controls-title">Vehicle control</div>
-              <div class="conn-pill ${connectedOn ? "on" : ""}">
-                <ha-icon icon="mdi:signal"></ha-icon>
-                <ha-icon icon="${connectedOn ? "mdi:bluetooth" : "mdi:bluetooth-off"}"></ha-icon>
-              </div>
-            </div>
-            <div class="btn-row">
-              <button class="ctrl-btn${busyClass(this._entities.lock)}" data-action="lock" ${
-                this._entities.lock ? "" : "disabled"
-              } title="Lock / unlock">
-                <ha-icon icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"></ha-icon>
-              </button>
-              <button class="ctrl-btn${busyClass(
-                this._entities.windowsLower,
-                this._entities.windowsRaise
-              )}" data-action="windows" ${
-                this._entities.windowsLower || this._entities.windowsRaise
-                  ? ""
-                  : "disabled"
-              } title="Windows">
-                <ha-icon icon="mdi:car-door"></ha-icon>
-              </button>
-              <button class="ctrl-btn${busyClass(
-                this._entities.bootOpen,
-                this._entities.bootClose
-              )}" data-action="boot" ${
-                this._entities.bootOpen || this._entities.bootClose ? "" : "disabled"
-              } title="Boot">
-                <ha-icon icon="mdi:car-back"></ha-icon>
-              </button>
-              <button class="ctrl-btn${busyClass(
-                this._entities.flashLights,
-                this._entities.honkHorn
-              )}" data-action="find" ${
-                this._entities.flashLights || this._entities.honkHorn
-                  ? ""
-                  : "disabled"
-              } title="Flash lights (hold for horn)">
-                <ha-icon icon="mdi:car-parking-lights"></ha-icon>
-              </button>
-            </div>
-          </div>
+      setDisabled(this._els.lockBtn, !this._entities.lock);
+      setIcon(this._els.lockIcon, locked ? "mdi:lock" : "mdi:lock-open-variant");
+      setBusy(this._els.lockBtn, this._busy === this._entities.lock);
 
-          <div class="tiles">
-            <button class="tile" data-action="temp" type="button">
-              <div class="tile-title">Temperature</div>
-              <div class="tile-sub">${formatTemp(insideTemp)}</div>
-              <div class="tile-body">
-                <div class="power-ring ${climateOn ? "on" : ""}">
-                  <ha-icon icon="mdi:power"></ha-icon>
-                </div>
-              </div>
-            </button>
-            <button class="tile" data-action="battery" type="button">
-              <div class="tile-title">Battery</div>
-              <div class="tile-sub">${batterySub}</div>
-              <div class="tile-body">
-                <div class="soc-wrap">
-                  <svg viewBox="0 0 84 84" aria-hidden="true">
-                    <circle class="soc-track" cx="42" cy="42" r="${radius}"></circle>
-                    <circle class="soc-fill" cx="42" cy="42" r="${radius}"
-                      stroke-dasharray="${circumference}"
-                      stroke-dashoffset="${dashOffset}"></circle>
-                  </svg>
-                  <div class="soc-center">
-                    ${
-                      charging && charging.state === "on"
-                        ? `<ha-icon icon="mdi:lightning-bolt"></ha-icon>`
-                        : ""
-                    }
-                    <div class="soc-pct">${
-                      Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
-                    }</div>
-                  </div>
-                </div>
-              </div>
-            </button>
-          </div>
+      setDisabled(
+        this._els.windowsBtn,
+        !(this._entities.windowsLower || this._entities.windowsRaise)
+      );
+      setBusy(
+        this._els.windowsBtn,
+        this._busy === this._entities.windowsLower ||
+          this._busy === this._entities.windowsRaise
+      );
 
-          <div class="toast"></div>
-        </div>
-      `;
+      setDisabled(
+        this._els.bootBtn,
+        !(this._entities.bootOpen || this._entities.bootClose)
+      );
+      setBusy(
+        this._els.bootBtn,
+        this._busy === this._entities.bootOpen ||
+          this._busy === this._entities.bootClose
+      );
 
-      this._bindControlHandlers(root);
+      setDisabled(
+        this._els.findBtn,
+        !(this._entities.flashLights || this._entities.honkHorn)
+      );
+      setBusy(
+        this._els.findBtn,
+        this._busy === this._entities.flashLights ||
+          this._busy === this._entities.honkHorn
+      );
+
+      setText(this._els.tempSub, formatTemp(insideTemp));
+      this._els.powerRing.classList.toggle("on", climateOn);
+
+      setText(this._els.batterySub, batterySub);
+      this._els.socFill.setAttribute("stroke-dashoffset", String(dashOffset));
+      this._els.socBolt.hidden = !chargingOn;
+      setText(
+        this._els.socPct,
+        Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
+      );
     }
   }
 
@@ -922,7 +1458,14 @@
     }
 
     setConfig(config) {
-      this._config = { ...config };
+      this._config = {
+        theme: "auto",
+        background: "soft",
+        paint: "",
+        angle: "sidefront",
+        image: "",
+        ...config,
+      };
       this._render();
     }
 
@@ -934,23 +1477,83 @@
     _render() {
       if (!this._hass) return;
       if (!customElements.get("ha-form")) {
-        // Wait until HA form element exists (loaded with more-info / editor).
         customElements.whenDefined("ha-form").then(() => this._render());
-        // Minimal fallback while waiting.
-        if (!this.querySelector("ha-entity-picker") && !this.querySelector("ha-form")) {
+        if (!this.querySelector("ha-form") && !this.querySelector("#entity")) {
           this.innerHTML = `
             <div style="padding:8px 0;font-family:var(--paper-font-body1_-_font-family, inherit);">
               <label style="display:block;margin-bottom:6px;">Anchor entity</label>
-              <input id="entity" style="width:100%;padding:8px;box-sizing:border-box;"
+              <input id="entity" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.entity || ""}"
                 placeholder="sensor.my_car_estimated_range" />
+              <label style="display:block;margin-bottom:6px;">Theme</label>
+              <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="auto">Auto (match Home Assistant)</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Paint (cutout)</label>
+              <select id="paint" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="">None (use entity / custom image)</option>
+                <option value="cosmic">Cosmic Yellow</option>
+                <option value="sunset">Sunset Orange</option>
+                <option value="lunar">Lunar Grey</option>
+                <option value="eclipse">Eclipse Black</option>
+                <option value="comet">Comet White</option>
+                <option value="celestial">Celestial Blue</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Angle</label>
+              <select id="angle" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="sidefront">Side front</option>
+                <option value="side">Side</option>
+                <option value="sideback">Side back</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Background</label>
+              <select id="background" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="soft">Soft gradient (app-like)</option>
+                <option value="flat">Flat</option>
+                <option value="garage">Garage / Nebula Green</option>
+                <option value="nebula">Nebula Green</option>
+                <option value="celestial">Celestial Blue</option>
+                <option value="eclipse">Eclipse Black</option>
+                <option value="lunar">Lunar Grey</option>
+                <option value="sunset">Sunset Orange</option>
+                <option value="cosmic">Cosmic Yellow</option>
+                <option value="comet">Comet White</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Custom image URL (optional)</label>
+              <input id="image" style="width:100%;padding:8px;box-sizing:border-box;"
+                value="${this._config.image || ""}"
+                placeholder="https://…/car.png or /local/deepal-s07.png" />
             </div>
           `;
           const input = this.querySelector("#entity");
-          input.onchange = () => {
-            this._config = { ...this._config, entity: input.value.trim() };
+          const theme = this.querySelector("#theme");
+          const paint = this.querySelector("#paint");
+          const angle = this.querySelector("#angle");
+          const background = this.querySelector("#background");
+          const image = this.querySelector("#image");
+          theme.value = this._config.theme || "auto";
+          paint.value = this._config.paint || "";
+          angle.value = this._config.angle || "sidefront";
+          background.value = this._config.background || "soft";
+          const emit = () => {
+            this._config = {
+              ...this._config,
+              entity: input.value.trim(),
+              theme: theme.value,
+              paint: paint.value,
+              angle: angle.value,
+              background: background.value,
+              image: image.value.trim(),
+            };
             fireEvent(this, "config-changed", { config: this._config });
           };
+          input.onchange = emit;
+          theme.onchange = emit;
+          paint.onchange = emit;
+          angle.onchange = emit;
+          background.onchange = emit;
+          image.onchange = emit;
         }
         return;
       }
@@ -966,16 +1569,97 @@
         this.append(this._form);
       }
       this._form.hass = this._hass;
-      this._form.data = { entity: this._config.entity || "" };
+      this._form.data = {
+        entity: this._config.entity || "",
+        theme: this._config.theme || "auto",
+        paint: this._config.paint || "",
+        angle: this._config.angle || "sidefront",
+        background: this._config.background || "soft",
+        image: this._config.image || "",
+      };
       this._form.schema = [
         {
           name: "entity",
           required: true,
           selector: { entity: { integration: "deepal" } },
         },
+        {
+          name: "theme",
+          selector: {
+            select: {
+              options: [
+                { value: "auto", label: "Auto (match Home Assistant)" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "paint",
+          selector: {
+            select: {
+              options: [
+                { value: "", label: "None (use entity / custom image)" },
+                { value: "cosmic", label: "Cosmic Yellow" },
+                { value: "sunset", label: "Sunset Orange" },
+                { value: "lunar", label: "Lunar Grey" },
+                { value: "eclipse", label: "Eclipse Black" },
+                { value: "comet", label: "Comet White" },
+                { value: "celestial", label: "Celestial Blue" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "angle",
+          selector: {
+            select: {
+              options: [
+                { value: "sidefront", label: "Side front" },
+                { value: "side", label: "Side" },
+                { value: "sideback", label: "Side back" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "background",
+          selector: {
+            select: {
+              options: [
+                { value: "soft", label: "Soft gradient (app-like)" },
+                { value: "flat", label: "Flat" },
+                { value: "garage", label: "Garage / Nebula Green" },
+                { value: "nebula", label: "Nebula Green" },
+                { value: "celestial", label: "Celestial Blue" },
+                { value: "eclipse", label: "Eclipse Black" },
+                { value: "lunar", label: "Lunar Grey" },
+                { value: "sunset", label: "Sunset Orange" },
+                { value: "cosmic", label: "Cosmic Yellow" },
+                { value: "comet", label: "Comet White" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "image",
+          selector: { text: {} },
+        },
       ];
-      this._form.computeLabel = (schema) =>
-        schema.name === "entity" ? "Deepal entity (anchor)" : schema.name;
+      this._form.computeLabel = (schema) => {
+        if (schema.name === "entity") return "Deepal entity (anchor)";
+        if (schema.name === "theme") return "Theme";
+        if (schema.name === "paint") return "Paint (cutout)";
+        if (schema.name === "angle") return "Angle";
+        if (schema.name === "background") return "Background";
+        if (schema.name === "image") return "Custom image URL (optional)";
+        return schema.name;
+      };
     }
   }
 
@@ -998,7 +1682,6 @@
     });
   }
 
-  // Helpful for debugging after upgrades.
   // eslint-disable-next-line no-console
   console.info(
     `%c DEEPAL-VEHICLE-CARD %c ${CARD_VERSION} `,
