@@ -26,7 +26,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.8.0";
+  const CARD_VERSION = "1.8.1";
   /** Remote paint catalog — edit paints.json on main to refresh cutouts without a card bump. */
   const DEFAULT_PAINTS_URL =
     "https://cdn.jsdelivr.net/gh/BeauGiles/ha-deepal-card@main/paints.json";
@@ -488,6 +488,8 @@
     }
 
     .metrics {
+      position: relative;
+      z-index: 2;
       padding: 0 4px 0;
       display: flex;
       flex-direction: column;
@@ -581,8 +583,11 @@
       justify-content: center;
       align-items: flex-end;
       min-height: 0;
-      margin: -4px -8px 2px;
+      /* Cutouts have transparent padding above the roof — tuck under range. */
+      margin: -36px -8px 0;
       position: relative;
+      z-index: 1;
+      overflow: visible;
     }
 
     .hero.cycle {
@@ -594,6 +599,8 @@
       max-width: none;
       max-height: 280px;
       object-fit: contain;
+      /* Extra lift: transparent padding in the PNG sits above the roof. */
+      margin-top: -18px;
       filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
