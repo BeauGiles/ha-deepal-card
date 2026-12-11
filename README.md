@@ -2,7 +2,7 @@
 
 Lovelace card that mirrors the official Deepal app **home** screen for use with [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud).
 
-Shows estimated range, a vehicle status line (Locked / Unlocked / Charging / open doors, etc.), Cosmic Yellow cutouts, lock / windows / boot / find-car controls, and Temperature + Battery tiles.
+Shows state of charge + estimated range up top, a vehicle status line (Locked / Unlocked / open doors, etc.), Cosmic Yellow cutouts, lock / windows / boot / find-car controls, Temperature, and a Charge tile (power + time left while charging).
 
 ## Requirements
 
@@ -75,6 +75,7 @@ entities:
   inside_temp: sensor.my_car_inside_temperature
   climate: climate.my_car_cabin_climate
   remain_charge_time_hhmm: sensor.my_car_remaining_charge_time_h_mm
+  charging_power: sensor.my_car_charging_power
   any_window_open: binary_sensor.my_car_any_window
   any_door_open: binary_sensor.my_car_any_door
   trunk: binary_sensor.my_car_boot
@@ -96,7 +97,7 @@ entities:
 | Status under car | Priority: Unlocked → Door/Bonnet/Boot/Windows open → Charging → Plugged in → Climate on → Locked |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | Temperature tile | Cabin temp; power ring shows climate running |
-| Battery tile | Unplugged / Plugged in / Charging / Remaining … |
+| Charge tile | Unplugged / Plugged in / `11 kW · 1:23 left` while charging |
 
 ## Manual install
 

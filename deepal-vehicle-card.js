@@ -124,6 +124,7 @@
     { key: "inside_temp", domain: "sensor", slot: "insideTemp" },
     { key: "cabin_climate", domain: "climate", slot: "climate" },
     { key: "remain_charge_time_hhmm", domain: "sensor", slot: "remainChargeTime" },
+    { key: "charging_power", domain: "sensor", slot: "chargePower" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
     { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
@@ -156,6 +157,8 @@
     cabin_climate: "climate",
     remain_charge_time: "remainChargeTime",
     remain_charge_time_hhmm: "remainChargeTime",
+    charge_power: "chargePower",
+    charging_power: "chargePower",
     any_window: "anyWindow",
     any_window_open: "anyWindow",
     any_door: "anyDoor",
@@ -433,38 +436,42 @@
     }
 
     .metrics {
-      padding: 0 4px 4px;
+      padding: 0 4px 2px;
     }
 
-    .range-row {
+    .soc-hero {
+      font-size: 48px;
+      font-weight: 300;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: var(--deepal-text);
+    }
+
+    .soc-hero-unit {
+      font-size: 0.45em;
+      font-weight: 500;
+      margin-left: 2px;
+      opacity: 0.85;
+    }
+
+    .range-line {
+      margin-top: 6px;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--deepal-subtext);
       display: flex;
       align-items: baseline;
-      gap: 8px;
+      gap: 4px;
     }
 
-    .range {
-      font-size: 44px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.05;
+    .range-bolt {
+      font-size: 0.95em;
+      opacity: 0.9;
     }
 
     .range-unit {
-      font-size: 20px;
-      font-weight: 600;
-      margin-left: 2px;
-    }
-
-    .status {
-      margin-top: 4px;
-      font-size: 14px;
-      color: var(--deepal-muted);
+      font-size: 0.95em;
       font-weight: 500;
-      min-height: 1.2em;
-    }
-
-    .status:empty {
-      display: none;
     }
 
     .hero {
@@ -1010,11 +1017,26 @@
     return { text: "", attention: false };
   }
 
-  function deriveChargeTile(charging, plugged, remain, chargeStatus) {
+  function formatChargePower(state) {
+    if (!state || isUnavailable(state)) return null;
+    const n = Number(state.state);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const unit = state.attributes.unit_of_measurement || "kW";
+    const shown = Number.isInteger(n) || Math.abs(n - Math.round(n)) < 0.05
+      ? String(Math.round(n))
+      : n.toFixed(1);
+    return `${shown} ${unit}`;
+  }
+
+  function deriveChargeTile(charging, plugged, remain, chargeStatus, power) {
     if (isOn(charging)) {
+      const bits = [];
+      const kw = formatChargePower(power);
+      if (kw) bits.push(kw);
       if (remain && !isUnavailable(remain) && remain.state) {
-        return `Remaining ${remain.state}`;
+        bits.push(`${remain.state} left`);
       }
+      if (bits.length) return bits.join(" · ");
       return "Charging";
     }
     if (plugged) return "Plugged in";
@@ -1023,7 +1045,7 @@
       if (/not\s*charg/i.test(raw)) return "Unplugged";
       return raw;
     }
-    return plugged === false ? "Unplugged" : "Battery";
+    return plugged === false ? "Unplugged" : "Ready";
   }
 
   function deriveClimateTile(climateOn, insideTemp) {
@@ -1183,10 +1205,12 @@
       root.innerHTML = `
         <div class="wrap">
           <div class="metrics">
-            <div class="range-row">
-              <div class="range"><span class="range-value">—</span><span class="range-unit">km</span></div>
+            <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
+            <div class="range-line">
+              <span class="range-bolt">⚡︎</span>
+              <span class="range-value">—</span>
+              <span class="range-unit">km</span>
             </div>
-            <div class="status"></div>
           </div>
 
           <div class="hero">
@@ -1240,8 +1264,8 @@
               </div>
             </button>
             <button class="tile" data-action="battery" type="button">
-              <div class="tile-title">Battery</div>
-              <div class="tile-sub">Battery</div>
+              <div class="tile-title">Charge</div>
+              <div class="tile-sub">Ready</div>
               <div class="tile-body">
                 <div class="soc-wrap">
                   <svg viewBox="0 0 84 84" aria-hidden="true">
@@ -1266,9 +1290,9 @@
 
       this._els = {
         root,
+        socHeroValue: root.querySelector(".soc-hero-value"),
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
-        status: root.querySelector(".status"),
         hero: root.querySelector(".hero"),
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
@@ -1594,6 +1618,7 @@
       const insideTemp = stateObj(this._hass, this._entities.insideTemp);
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
+      const chargePower = stateObj(this._hass, this._entities.chargePower);
       const lock = stateObj(this._hass, this._entities.lock);
       const anyDoor = stateObj(this._hass, this._entities.anyDoor);
       const anyWindow = stateObj(this._hass, this._entities.anyWindow);
@@ -1633,19 +1658,12 @@
         locked,
       });
 
-      // Keep a short charge cue under range only while actively charging.
-      let statusText = "";
-      if (isOn(charging)) {
-        statusText = remain && !isUnavailable(remain) && remain.state
-          ? `Charging · ${remain.state}`
-          : "Charging";
-      }
-
       const batterySub = deriveChargeTile(
         charging,
         plugged,
         remain,
-        chargeStatus
+        chargeStatus,
+        chargePower
       );
 
       const hero = resolveHeroImage(
@@ -1658,9 +1676,12 @@
       const img = hero.url;
       const chargingOn = isOn(charging);
 
+      setText(
+        this._els.socHeroValue,
+        Number.isFinite(soc) ? String(Math.round(soc)) : "—"
+      );
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
-      setText(this._els.status, statusText);
       setText(this._els.vehicleStatus, vehicleStatus.text);
       if (this._els.vehicleStatus) {
         this._els.vehicleStatus.classList.toggle(
@@ -1758,9 +1779,19 @@
       }
       this._els.powerRing.classList.toggle("on", climateOn);
 
+      const batteryTitle =
+        this._els.batteryTile &&
+        this._els.batteryTile.querySelector(".tile-title");
+      if (batteryTitle) {
+        setText(
+          batteryTitle,
+          chargingOn || plugged ? "Charging" : "Charge"
+        );
+      }
       setText(this._els.batterySub, batterySub);
       this._els.socFill.setAttribute("stroke-dashoffset", String(dashOffset));
       this._els.socBolt.hidden = !chargingOn;
+      // Ring keeps SOC as a glanceable figure; detail lives in the subtitle.
       setText(
         this._els.socPct,
         Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
