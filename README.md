@@ -98,7 +98,7 @@ entities:
 | Boot | Tap twice to confirm open / close |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn (no confirm) |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. Secondary (immediate): e.g. `Front Right Door Open` or `Front Left Door Open + 4 more` |
+| Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. Then separate lines for doors/boot and windows (e.g. `Front Left Door Open + 2 more` / `Front Left Window Open + 1 more`) |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Temperature tile | Cabin temp; power ring shows climate running |

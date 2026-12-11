@@ -1141,56 +1141,57 @@
     return { text: "", attention: false };
   }
 
+  function formatOpeningGroup(items, { locked, doorLike }) {
+    if (!items.length) return { text: "", attention: false };
+    const first = items[0].label;
+    const more = items.length - 1;
+    const text = more > 0 ? `${first} + ${more} more` : first;
+    const attention = items.some((item) =>
+      openingWarns(item.state, { locked, doorLike })
+    );
+    return { text, attention };
+  }
+
   /**
-   * Secondary line: specific openings, immediately (not delayed).
-   * e.g. "Front Right Door Open" or "Front Left Door Open + 4 more".
+   * Secondary lines: doors/boot/bonnet and windows separately (immediate).
+   * e.g. "Front Left Door Open + 2 more" and "Front Left Window Open + 1 more".
    */
   function deriveOpeningStatus(hass, entities, { locked }) {
-    /** @type {Array<{ label: string, kind: string, state: any }>} */
-    const open = [];
+    /** @type {Array<{ label: string, state: any }>} */
+    const doors = [];
+    /** @type {Array<{ label: string, state: any }>} */
+    const windows = [];
+
     for (const spec of OPENING_LINES) {
       const state = stateObj(hass, entities[spec.slot]);
-      if (isOn(state)) {
-        open.push({ label: spec.label, kind: spec.kind, state });
-      }
+      if (!isOn(state)) continue;
+      const item = { label: spec.label, state };
+      if (spec.kind === "window") windows.push(item);
+      else doors.push(item);
     }
 
     // Fall back to aggregate binaries if no per-opening entities resolved.
-    if (!open.length) {
+    if (!doors.length) {
       const anyDoor = stateObj(hass, entities.anyDoor);
-      const anyWindow = stateObj(hass, entities.anyWindow);
       const boot = stateObj(hass, entities.bootOpenState);
       const hood = stateObj(hass, entities.hood);
       if (isOn(anyDoor)) {
-        open.push({ label: "Door Open", kind: "door", state: anyDoor });
+        doors.push({ label: "Door Open", state: anyDoor });
       }
-      if (isOn(boot)) {
-        open.push({ label: "Boot Open", kind: "door", state: boot });
-      }
-      if (isOn(hood)) {
-        open.push({ label: "Bonnet Open", kind: "door", state: hood });
-      }
+      if (isOn(boot)) doors.push({ label: "Boot Open", state: boot });
+      if (isOn(hood)) doors.push({ label: "Bonnet Open", state: hood });
+    }
+    if (!windows.length) {
+      const anyWindow = stateObj(hass, entities.anyWindow);
       if (isOn(anyWindow)) {
-        open.push({
-          label: "Window Open",
-          kind: "window",
-          state: anyWindow,
-        });
+        windows.push({ label: "Window Open", state: anyWindow });
       }
     }
 
-    if (!open.length) return { text: "", attention: false };
-
-    const first = open[0].label;
-    const more = open.length - 1;
-    const text = more > 0 ? `${first} + ${more} more` : first;
-    const attention = open.some((item) =>
-      openingWarns(item.state, {
-        locked,
-        doorLike: item.kind === "door",
-      })
-    );
-    return { text, attention };
+    return {
+      doors: formatOpeningGroup(doors, { locked, doorLike: true }),
+      windows: formatOpeningGroup(windows, { locked, doorLike: false }),
+    };
   }
 
   function formatChargePower(state) {
@@ -1520,7 +1521,8 @@
           </div>
           <div class="status-stack">
             <div class="vehicle-status"></div>
-            <div class="opening-status" hidden></div>
+            <div class="opening-status door-openings" hidden></div>
+            <div class="opening-status window-openings" hidden></div>
           </div>
           <div class="alert-icons">
             <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
@@ -1606,7 +1608,8 @@
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
         vehicleStatus: root.querySelector(".vehicle-status"),
-        openingStatus: root.querySelector(".opening-status"),
+        doorOpenings: root.querySelector(".door-openings"),
+        windowOpenings: root.querySelector(".window-openings"),
         alertDoor: root.querySelector('[data-alert="door"]'),
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
@@ -2073,20 +2076,20 @@
           !!vehicleStatus.attention
         );
       }
-      if (this._els.openingStatus) {
-        if (openingStatus.text) {
-          setText(this._els.openingStatus, openingStatus.text);
-          this._els.openingStatus.hidden = false;
-          this._els.openingStatus.classList.toggle(
-            "attention",
-            !!openingStatus.attention
-          );
+      const applyOpeningLine = (el, line) => {
+        if (!el) return;
+        if (line && line.text) {
+          setText(el, line.text);
+          el.hidden = false;
+          el.classList.toggle("attention", !!line.attention);
         } else {
-          setText(this._els.openingStatus, "");
-          this._els.openingStatus.hidden = true;
-          this._els.openingStatus.classList.remove("attention");
+          setText(el, "");
+          el.hidden = true;
+          el.classList.remove("attention");
         }
-      }
+      };
+      applyOpeningLine(this._els.doorOpenings, openingStatus.doors);
+      applyOpeningLine(this._els.windowOpenings, openingStatus.windows);
 
       // Alert chips only after the opening has been open a while (or door-like
       // on a locked car). The secondary status line shows openings immediately.
