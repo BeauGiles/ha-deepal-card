@@ -4,6 +4,7 @@
  * Config:
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
+ *   name: Olive                            # optional title (defaults to HA device name)
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
  *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
@@ -24,7 +25,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.6.0";
+  const CARD_VERSION = "1.7.0";
   /** Second tap must land within this window (same idea as ha-volvo-card). */
   const CONFIRM_MS = 4000;
   /** Door/window/boot open this long before it becomes an alert chip. */
@@ -129,12 +130,37 @@
     { key: "charge_schedule_control", domain: "switch", slot: "chargeSchedule" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
     { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
+    { key: "front_left_door_open", domain: "binary_sensor", slot: "doorFl" },
+    { key: "front_right_door_open", domain: "binary_sensor", slot: "doorFr" },
+    { key: "rear_left_door_open", domain: "binary_sensor", slot: "doorRl" },
+    { key: "rear_right_door_open", domain: "binary_sensor", slot: "doorRr" },
+    { key: "front_left_window_open", domain: "binary_sensor", slot: "winFl" },
+    { key: "front_right_window_open", domain: "binary_sensor", slot: "winFr" },
+    { key: "rear_left_window_open", domain: "binary_sensor", slot: "winRl" },
+    { key: "rear_right_window_open", domain: "binary_sensor", slot: "winRr" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
     { key: "hood", domain: "binary_sensor", slot: "hood" },
+    { key: "front_trunk", domain: "binary_sensor", slot: "frontTrunk" },
     { key: "charge_con_status", domain: "binary_sensor", slot: "pluggedAc" },
     { key: "dc_charge_gun_connect_status", domain: "binary_sensor", slot: "pluggedDc" },
     { key: "tire_low_pressure", domain: "binary_sensor", slot: "tireWarn" },
     { key: "connect_status", domain: "binary_sensor", slot: "online" },
+    { key: "vehicle_status", domain: "sensor", slot: "vehicleStatus" },
+  ];
+
+  /** Display order for the secondary openings line. */
+  const OPENING_LINES = [
+    { slot: "doorFl", label: "Front Left Door Open", kind: "door" },
+    { slot: "doorFr", label: "Front Right Door Open", kind: "door" },
+    { slot: "doorRl", label: "Rear Left Door Open", kind: "door" },
+    { slot: "doorRr", label: "Rear Right Door Open", kind: "door" },
+    { slot: "bootOpenState", label: "Boot Open", kind: "door" },
+    { slot: "hood", label: "Bonnet Open", kind: "door" },
+    { slot: "frontTrunk", label: "Front Boot Open", kind: "door" },
+    { slot: "winFl", label: "Front Left Window Open", kind: "window" },
+    { slot: "winFr", label: "Front Right Window Open", kind: "window" },
+    { slot: "winRl", label: "Rear Left Window Open", kind: "window" },
+    { slot: "winRr", label: "Rear Right Window Open", kind: "window" },
   ];
 
   const SLOT_OVERRIDE_KEYS = {
@@ -170,9 +196,18 @@
     any_window_open: "anyWindow",
     any_door: "anyDoor",
     any_door_open: "anyDoor",
+    front_left_door_open: "doorFl",
+    front_right_door_open: "doorFr",
+    rear_left_door_open: "doorRl",
+    rear_right_door_open: "doorRr",
+    front_left_window_open: "winFl",
+    front_right_window_open: "winFr",
+    rear_left_window_open: "winRl",
+    rear_right_window_open: "winRr",
     boot: "bootOpenState",
     trunk: "bootOpenState",
     hood: "hood",
+    front_trunk: "frontTrunk",
     plugged: "pluggedAc",
     plugged_ac: "pluggedAc",
     charge_con_status: "pluggedAc",
@@ -182,6 +217,7 @@
     tire_low_pressure: "tireWarn",
     online: "online",
     connect_status: "online",
+    vehicle_status: "vehicleStatus",
   };
 
   const SOC_RADIUS = 34;
@@ -450,6 +486,24 @@
       gap: 2px;
     }
 
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--deepal-text);
+      opacity: 0.92;
+      margin: 0 0 4px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card-title[hidden] {
+      display: none !important;
+    }
+
     .metric-btn {
       appearance: none;
       background: transparent;
@@ -554,14 +608,18 @@
       font-size: 13px;
     }
 
-    .vehicle-status {
+    .status-stack {
       text-align: center;
+      margin: 2px 0 12px;
+      min-height: 1.2em;
+    }
+
+    .vehicle-status {
       font-size: 20px;
       font-weight: 500;
       letter-spacing: -0.02em;
       color: var(--deepal-subtext);
-      margin: 2px 0 12px;
-      min-height: 1.2em;
+      line-height: 1.25;
     }
 
     .vehicle-status:empty {
@@ -570,6 +628,26 @@
 
     .vehicle-status.attention {
       color: var(--deepal-accent);
+    }
+
+    .opening-status {
+      margin-top: 4px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      color: var(--deepal-subtext);
+      opacity: 0.92;
+      line-height: 1.3;
+    }
+
+    .opening-status:empty,
+    .opening-status[hidden] {
+      display: none !important;
+    }
+
+    .opening-status.attention {
+      color: var(--deepal-accent);
+      opacity: 1;
     }
 
     .alert-icons {
@@ -1035,47 +1113,24 @@
    * Primary status under the car — priority inspired by ha-volvo-card,
    * worded for Deepal entities (not a Volvo UI clone).
    */
-  function deriveVehicleStatus(ctx) {
-    const {
-      lock,
-      charging,
-      plugged,
-      anyDoor,
-      anyWindow,
-      boot,
-      hood,
-      climateOn,
-      locked,
-    } = ctx;
+  function isInUse(vehicleStatus) {
+    if (!vehicleStatus || isUnavailable(vehicleStatus)) return false;
+    return /^in\s*use$/i.test(String(vehicleStatus.state || "").trim());
+  }
 
+  function deriveVehicleStatus(ctx) {
+    const { lock, charging, plugged, climateOn, vehicleStatus } = ctx;
+
+    // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", attention: true };
     }
-    if (isOn(anyDoor)) {
-      return {
-        text: "Door open",
-        attention: openingWarns(anyDoor, { locked, doorLike: true }),
-      };
-    }
-    if (isOn(hood)) {
-      return {
-        text: "Bonnet open",
-        attention: openingWarns(hood, { locked, doorLike: true }),
-      };
-    }
-    if (isOn(boot)) {
-      return {
-        text: "Boot open",
-        attention: openingWarns(boot, { locked, doorLike: true }),
-      };
-    }
-    if (isOn(anyWindow)) {
-      return {
-        text: "Windows open",
-        attention: openingWarns(anyWindow, { locked, doorLike: false }),
-      };
+    // Prefer vehicle_status "In use" over Locked / Charging / Climate — it's the
+    // single best "someone's using the car" signal (stays on at lights).
+    if (isInUse(vehicleStatus)) {
+      return { text: "In use", attention: false };
     }
     if (isOn(charging)) return { text: "Charging", attention: false };
     if (plugged) return { text: "Plugged in", attention: false };
@@ -1084,6 +1139,59 @@
       return { text: "Locked", attention: false };
     }
     return { text: "", attention: false };
+  }
+
+  function formatOpeningGroup(items, { locked, doorLike }) {
+    if (!items.length) return { text: "", attention: false };
+    const first = items[0].label;
+    const more = items.length - 1;
+    const text = more > 0 ? `${first} + ${more} more` : first;
+    const attention = items.some((item) =>
+      openingWarns(item.state, { locked, doorLike })
+    );
+    return { text, attention };
+  }
+
+  /**
+   * Secondary lines: doors/boot/bonnet and windows separately (immediate).
+   * e.g. "Front Left Door Open + 2 more" and "Front Left Window Open + 1 more".
+   */
+  function deriveOpeningStatus(hass, entities, { locked }) {
+    /** @type {Array<{ label: string, state: any }>} */
+    const doors = [];
+    /** @type {Array<{ label: string, state: any }>} */
+    const windows = [];
+
+    for (const spec of OPENING_LINES) {
+      const state = stateObj(hass, entities[spec.slot]);
+      if (!isOn(state)) continue;
+      const item = { label: spec.label, state };
+      if (spec.kind === "window") windows.push(item);
+      else doors.push(item);
+    }
+
+    // Fall back to aggregate binaries if no per-opening entities resolved.
+    if (!doors.length) {
+      const anyDoor = stateObj(hass, entities.anyDoor);
+      const boot = stateObj(hass, entities.bootOpenState);
+      const hood = stateObj(hass, entities.hood);
+      if (isOn(anyDoor)) {
+        doors.push({ label: "Door Open", state: anyDoor });
+      }
+      if (isOn(boot)) doors.push({ label: "Boot Open", state: boot });
+      if (isOn(hood)) doors.push({ label: "Bonnet Open", state: hood });
+    }
+    if (!windows.length) {
+      const anyWindow = stateObj(hass, entities.anyWindow);
+      if (isOn(anyWindow)) {
+        windows.push({ label: "Window Open", state: anyWindow });
+      }
+    }
+
+    return {
+      doors: formatOpeningGroup(doors, { locked, doorLike: true }),
+      windows: formatOpeningGroup(windows, { locked, doorLike: false }),
+    };
   }
 
   function formatChargePower(state) {
@@ -1272,7 +1380,9 @@
       this._config = null;
       /** @type {Record<string, string>} */
       this._entities = {};
+      this._deviceName = "";
       this._registryPromise = null;
+      this._deviceRegistryPromise = null;
       this._resolvePending = false;
       this._domReady = false;
       this._handlersBound = false;
@@ -1292,6 +1402,7 @@
     static getStubConfig() {
       return {
         entity: "",
+        name: "",
         theme: "auto",
         background: "soft",
         paint: "",
@@ -1312,6 +1423,7 @@
         throw new Error("Set entity to any Deepal entity for this car");
       }
       this._config = {
+        name: "",
         theme: "auto",
         background: "soft",
         paint: "",
@@ -1320,7 +1432,9 @@
         ...config,
       };
       this._entities = {};
+      this._deviceName = "";
       this._registryPromise = null;
+      this._deviceRegistryPromise = null;
       this._lastSignature = "";
       this._lastImgSrc = null;
       this._activeAngle = resolveAngle(this._config, this._config.angle);
@@ -1388,6 +1502,7 @@
       root.innerHTML = `
         <div class="wrap">
           <div class="metrics">
+            <div class="card-title" hidden></div>
             <button type="button" class="metric-btn soc-metric" title="State of charge">
               <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
             </button>
@@ -1404,7 +1519,11 @@
             <img class="hero-img" alt="Vehicle" hidden />
             <div class="hero-placeholder">Vehicle image</div>
           </div>
-          <div class="vehicle-status"></div>
+          <div class="status-stack">
+            <div class="vehicle-status"></div>
+            <div class="opening-status door-openings" hidden></div>
+            <div class="opening-status window-openings" hidden></div>
+          </div>
           <div class="alert-icons">
             <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
               <ha-icon icon="mdi:car-door"></ha-icon>
@@ -1479,6 +1598,7 @@
 
       this._els = {
         root,
+        cardTitle: root.querySelector(".card-title"),
         socMetric: root.querySelector(".soc-metric"),
         rangeMetric: root.querySelector(".range-metric"),
         socHeroValue: root.querySelector(".soc-hero-value"),
@@ -1488,6 +1608,8 @@
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
         vehicleStatus: root.querySelector(".vehicle-status"),
+        doorOpenings: root.querySelector(".door-openings"),
+        windowOpenings: root.querySelector(".window-openings"),
         alertDoor: root.querySelector('[data-alert="door"]'),
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
@@ -1553,6 +1675,28 @@
                   resolved[spec.slot] = match.entity_id;
                 }
               }
+
+              try {
+                if (!this._deviceRegistryPromise) {
+                  this._deviceRegistryPromise = this._hass.callWS({
+                    type: "config/device_registry/list",
+                  });
+                }
+                const devices = await this._deviceRegistryPromise;
+                const device = devices.find(
+                  (item) => item.id === anchorEntry.device_id
+                );
+                if (device) {
+                  this._deviceName =
+                    (device.name_by_user || device.name || "").trim();
+                }
+              } catch (deviceErr) {
+                // eslint-disable-next-line no-console
+                console.warn(
+                  "deepal-vehicle-card: device registry lookup failed",
+                  deviceErr
+                );
+              }
             }
           } catch (err) {
             // eslint-disable-next-line no-console
@@ -1569,6 +1713,15 @@
       } finally {
         this._resolvePending = false;
       }
+    }
+
+    _cardTitle() {
+      const custom =
+        this._config && typeof this._config.name === "string"
+          ? this._config.name.trim()
+          : "";
+      if (custom) return custom;
+      return (this._deviceName || "").trim();
     }
 
     _showToast(message, { ms = 2200, confirm = false } = {}) {
@@ -1809,6 +1962,7 @@
       parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
       parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
       parts.push(`image:${(this._config && this._config.image) || ""}`);
+      parts.push(`name:${this._cardTitle()}`);
       return parts.join("|");
     }
 
@@ -1840,6 +1994,7 @@
       const pluggedAc = stateObj(this._hass, this._entities.pluggedAc);
       const pluggedDc = stateObj(this._hass, this._entities.pluggedDc);
       const tireWarn = stateObj(this._hass, this._entities.tireWarn);
+      const vehicleUse = stateObj(this._hass, this._entities.vehicleStatus);
       const plugged = isOn(pluggedAc) || isOn(pluggedDc);
 
       const rangeValue =
@@ -1861,11 +2016,10 @@
         lock,
         charging,
         plugged,
-        anyDoor,
-        anyWindow,
-        boot,
-        hood,
         climateOn,
+        vehicleStatus: vehicleUse,
+      });
+      const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
         locked,
       });
 
@@ -1897,6 +2051,16 @@
       const img = hero.url;
       const chargingOn = isOn(charging);
 
+      const title = this._cardTitle();
+      if (this._els.cardTitle) {
+        if (title) {
+          setText(this._els.cardTitle, title);
+          this._els.cardTitle.hidden = false;
+        } else {
+          this._els.cardTitle.hidden = true;
+        }
+      }
+
       setText(
         this._els.socHeroValue,
         Number.isFinite(soc) ? String(Math.round(soc)) : "—"
@@ -1912,9 +2076,23 @@
           !!vehicleStatus.attention
         );
       }
+      const applyOpeningLine = (el, line) => {
+        if (!el) return;
+        if (line && line.text) {
+          setText(el, line.text);
+          el.hidden = false;
+          el.classList.toggle("attention", !!line.attention);
+        } else {
+          setText(el, "");
+          el.hidden = true;
+          el.classList.remove("attention");
+        }
+      };
+      applyOpeningLine(this._els.doorOpenings, openingStatus.doors);
+      applyOpeningLine(this._els.windowOpenings, openingStatus.windows);
 
       // Alert chips only after the opening has been open a while (or door-like
-      // on a locked car). Status text above can still say "Door open" sooner.
+      // on a locked car). The secondary status line shows openings immediately.
       const showDoor = openingWarns(anyDoor, { locked, doorLike: true });
       const showWindow = openingWarns(anyWindow, { locked, doorLike: false });
       const showBoot = openingWarns(boot, { locked, doorLike: true });
@@ -1930,7 +2108,21 @@
           showDoor || showWindow || showBoot || showTire
         );
       }
-      this._scheduleOpenWarnRefresh([anyDoor, anyWindow, boot, hood]);
+      this._scheduleOpenWarnRefresh([
+        anyDoor,
+        anyWindow,
+        boot,
+        hood,
+        stateObj(this._hass, this._entities.doorFl),
+        stateObj(this._hass, this._entities.doorFr),
+        stateObj(this._hass, this._entities.doorRl),
+        stateObj(this._hass, this._entities.doorRr),
+        stateObj(this._hass, this._entities.winFl),
+        stateObj(this._hass, this._entities.winFr),
+        stateObj(this._hass, this._entities.winRl),
+        stateObj(this._hass, this._entities.winRr),
+        stateObj(this._hass, this._entities.frontTrunk),
+      ]);
 
       if (this._els.hero) {
         this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
@@ -2042,6 +2234,7 @@
 
     setConfig(config) {
       this._config = {
+        name: "",
         theme: "auto",
         background: "soft",
         paint: "",
@@ -2068,6 +2261,10 @@
               <input id="entity" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.entity || ""}"
                 placeholder="sensor.my_car_estimated_range" />
+              <label style="display:block;margin-bottom:6px;">Title (optional)</label>
+              <input id="name" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
+                value="${this._config.name || ""}"
+                placeholder="Defaults to device name (e.g. Olive)" />
               <label style="display:block;margin-bottom:6px;">Theme</label>
               <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (match Home Assistant)</option>
@@ -2110,6 +2307,7 @@
             </div>
           `;
           const input = this.querySelector("#entity");
+          const name = this.querySelector("#name");
           const theme = this.querySelector("#theme");
           const paint = this.querySelector("#paint");
           const angle = this.querySelector("#angle");
@@ -2123,6 +2321,7 @@
             this._config = {
               ...this._config,
               entity: input.value.trim(),
+              name: name.value.trim(),
               theme: theme.value,
               paint: paint.value,
               angle: angle.value,
@@ -2132,6 +2331,7 @@
             fireEvent(this, "config-changed", { config: this._config });
           };
           input.onchange = emit;
+          name.onchange = emit;
           theme.onchange = emit;
           paint.onchange = emit;
           angle.onchange = emit;
@@ -2154,6 +2354,7 @@
       this._form.hass = this._hass;
       this._form.data = {
         entity: this._config.entity || "",
+        name: this._config.name || "",
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -2165,6 +2366,10 @@
           name: "entity",
           required: true,
           selector: { entity: { integration: "deepal" } },
+        },
+        {
+          name: "name",
+          selector: { text: {} },
         },
         {
           name: "theme",
