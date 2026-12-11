@@ -969,13 +969,11 @@
       boot,
       hood,
       climateOn,
-      online,
       locked,
     } = ctx;
 
-    if (online && !isUnavailable(online) && online.state === "off") {
-      return { text: "Offline", attention: true };
-    }
+    // Intentionally no "Offline" from connect_status — that binary often reads
+    // off while range/SOC are still fresh, so it only causes false alarms.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", attention: true };
     }
@@ -1604,7 +1602,6 @@
       const pluggedAc = stateObj(this._hass, this._entities.pluggedAc);
       const pluggedDc = stateObj(this._hass, this._entities.pluggedDc);
       const tireWarn = stateObj(this._hass, this._entities.tireWarn);
-      const online = stateObj(this._hass, this._entities.online);
       const plugged = isOn(pluggedAc) || isOn(pluggedDc);
 
       const rangeValue =
@@ -1633,7 +1630,6 @@
         boot,
         hood,
         climateOn,
-        online,
         locked,
       });
 

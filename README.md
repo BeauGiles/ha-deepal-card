@@ -93,7 +93,7 @@ entities:
 | Boot | Tap twice to confirm open / close |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn (no confirm) |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Priority: Offline → Unlocked → Door/Bonnet/Boot/Windows open → Charging → Plugged in → Climate on → Locked |
+| Status under car | Priority: Unlocked → Door/Bonnet/Boot/Windows open → Charging → Plugged in → Climate on → Locked |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | Temperature tile | Cabin temp; power ring shows climate running |
 | Battery tile | Unplugged / Plugged in / Charging / Remaining … |
