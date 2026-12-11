@@ -24,7 +24,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.5.0";
+  const CARD_VERSION = "1.6.0";
   /** Second tap must land within this window (same idea as ha-volvo-card). */
   const CONFIRM_MS = 4000;
   /** Door/window/boot open this long before it becomes an alert chip. */
@@ -125,6 +125,8 @@
     { key: "cabin_climate", domain: "climate", slot: "climate" },
     { key: "remain_charge_time_hhmm", domain: "sensor", slot: "remainChargeTime" },
     { key: "charging_power", domain: "sensor", slot: "chargePower" },
+    { key: "charge_limit_control", domain: "number", slot: "chargeLimit" },
+    { key: "charge_schedule_control", domain: "switch", slot: "chargeSchedule" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
     { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
@@ -159,6 +161,11 @@
     remain_charge_time_hhmm: "remainChargeTime",
     charge_power: "chargePower",
     charging_power: "chargePower",
+    charge_limit: "chargeLimit",
+    charge_limit_control: "chargeLimit",
+    max_soc_percent: "chargeLimit",
+    charge_schedule: "chargeSchedule",
+    charge_schedule_control: "chargeSchedule",
     any_window: "anyWindow",
     any_window_open: "anyWindow",
     any_door: "anyDoor",
@@ -437,6 +444,38 @@
 
     .metrics {
       padding: 0 4px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+    }
+
+    .metric-btn {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      text-align: left;
+      cursor: pointer;
+      color: inherit;
+      font: inherit;
+      border-radius: 8px;
+      transition: opacity 0.15s ease;
+    }
+
+    .metric-btn:focus-visible {
+      outline: 2px solid var(--deepal-accent);
+      outline-offset: 3px;
+    }
+
+    .metric-btn:active {
+      opacity: 0.72;
+    }
+
+    .metric-btn[disabled] {
+      cursor: default;
+      opacity: 1;
     }
 
     .soc-hero {
@@ -455,7 +494,7 @@
     }
 
     .range-line {
-      margin-top: 6px;
+      margin-top: 4px;
       font-size: 16px;
       font-weight: 500;
       color: var(--deepal-subtext);
@@ -786,13 +825,43 @@
       margin-bottom: 2px;
     }
 
-    .soc-bolt[hidden] {
+    .soc-bolt[hidden],
+    .soc-center-icon[hidden],
+    .soc-pct[hidden],
+    .soc-caption[hidden] {
       display: none !important;
+    }
+
+    .soc-center-icon {
+      --mdc-icon-size: 28px;
+      width: 28px;
+      height: 28px;
+      color: var(--deepal-subtext);
+      opacity: 0.85;
     }
 
     .soc-pct {
       font-size: 16px;
       font-weight: 700;
+      text-align: center;
+      max-width: 64px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .soc-pct.compact {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .soc-caption {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      opacity: 0.7;
+      margin-top: 1px;
+      text-transform: lowercase;
     }
 
     .toast {
@@ -1019,33 +1088,147 @@
 
   function formatChargePower(state) {
     if (!state || isUnavailable(state)) return null;
-    const n = Number(state.state);
+    let n = Number(state.state);
     if (!Number.isFinite(n) || n <= 0) return null;
-    const unit = state.attributes.unit_of_measurement || "kW";
-    const shown = Number.isInteger(n) || Math.abs(n - Math.round(n)) < 0.05
-      ? String(Math.round(n))
-      : n.toFixed(1);
+    let unit = String(state.attributes.unit_of_measurement || "kW");
+    // Integration reports Watts; show kW on the tile.
+    if (/^w$/i.test(unit)) {
+      n /= 1000;
+      unit = "kW";
+    }
+    const shown =
+      Number.isInteger(n) || Math.abs(n - Math.round(n)) < 0.05
+        ? String(Math.round(n))
+        : n.toFixed(1);
     return `${shown} ${unit}`;
   }
 
-  function deriveChargeTile(charging, plugged, remain, chargeStatus, power) {
+  function formatChargeLimit(state) {
+    if (!state || isUnavailable(state)) return null;
+    const n = Number(state.state);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.round(n);
+  }
+
+  function remainEta(remain) {
+    if (!remain || isUnavailable(remain) || !remain.state) return null;
+    const raw = String(remain.state).trim();
+    if (!raw || raw === "0" || raw === "0:00" || raw === "00:00") return null;
+    return raw;
+  }
+
+  function deriveChargeTile(
+    charging,
+    plugged,
+    remain,
+    chargeStatus,
+    power,
+    schedule
+  ) {
     if (isOn(charging)) {
       const bits = [];
       const kw = formatChargePower(power);
+      const eta = remainEta(remain);
       if (kw) bits.push(kw);
-      if (remain && !isUnavailable(remain) && remain.state) {
-        bits.push(`${remain.state} left`);
-      }
+      if (eta) bits.push(`${eta} left`);
       if (bits.length) return bits.join(" · ");
       return "Charging";
     }
-    if (plugged) return "Plugged in";
-    if (chargeStatus && !isUnavailable(chargeStatus)) {
-      const raw = String(chargeStatus.state || "");
-      if (/not\s*charg/i.test(raw)) return "Unplugged";
-      return raw;
+    if (plugged) {
+      const raw =
+        chargeStatus && !isUnavailable(chargeStatus)
+          ? String(chargeStatus.state || "")
+          : "";
+      if (/complete/i.test(raw)) return "Complete";
+      if (isOn(schedule)) return "Scheduled";
+      if (/not\s*charg/i.test(raw)) return "Plugged in";
+      return raw && !/unknown/i.test(raw) ? raw : "Plugged in";
     }
-    return plugged === false ? "Unplugged" : "Ready";
+    return "Unplugged";
+  }
+
+  /**
+   * Ring fill stays SOC; center content depends on charge session state.
+   * @returns {{ fill: number, text: string, caption: string, icon: string|null, bolt: boolean, compact: boolean }}
+   */
+  function deriveChargeRing({ charging, plugged, soc, remain, power, limit }) {
+    const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
+    const fill = socPct == null ? 0 : socPct;
+    const limitPct = formatChargeLimit(limit);
+    const eta = remainEta(remain);
+    const kw = formatChargePower(power);
+
+    if (isOn(charging)) {
+      if (eta) {
+        return {
+          fill,
+          text: eta,
+          caption: "left",
+          icon: null,
+          bolt: true,
+          compact: eta.length > 4,
+        };
+      }
+      if (kw) {
+        return {
+          fill,
+          text: kw,
+          caption: "",
+          icon: null,
+          bolt: true,
+          compact: true,
+        };
+      }
+      return {
+        fill,
+        text: socPct != null ? `${Math.round(socPct)}%` : "—",
+        caption: "",
+        icon: null,
+        bolt: true,
+        compact: false,
+      };
+    }
+
+    if (plugged) {
+      if (limitPct != null) {
+        return {
+          fill,
+          text: `${limitPct}%`,
+          caption: "limit",
+          icon: null,
+          bolt: false,
+          compact: false,
+        };
+      }
+      return {
+        fill,
+        text: socPct != null ? `${Math.round(socPct)}%` : "—",
+        caption: "",
+        icon: null,
+        bolt: false,
+        compact: false,
+      };
+    }
+
+    // Unplugged: useful idle fact is charge limit; else a plug icon.
+    if (limitPct != null) {
+      return {
+        fill,
+        text: `${limitPct}%`,
+        caption: "limit",
+        icon: null,
+        bolt: false,
+        compact: false,
+      };
+    }
+    return {
+      fill,
+      text: "",
+      caption: "",
+      icon: "mdi:power-plug-off",
+      bolt: false,
+      compact: false,
+    };
   }
 
   function deriveClimateTile(climateOn, insideTemp) {
@@ -1205,12 +1388,16 @@
       root.innerHTML = `
         <div class="wrap">
           <div class="metrics">
-            <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
-            <div class="range-line">
-              <span class="range-bolt">⚡︎</span>
-              <span class="range-value">—</span>
-              <span class="range-unit">km</span>
-            </div>
+            <button type="button" class="metric-btn soc-metric" title="State of charge">
+              <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
+            </button>
+            <button type="button" class="metric-btn range-metric" title="Estimated range">
+              <div class="range-line">
+                <span class="range-bolt">⚡︎</span>
+                <span class="range-value">—</span>
+                <span class="range-unit">km</span>
+              </div>
+            </button>
           </div>
 
           <div class="hero">
@@ -1276,7 +1463,9 @@
                   </svg>
                   <div class="soc-center">
                     <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
+                    <ha-icon class="soc-center-icon" icon="mdi:power-plug-off" hidden></ha-icon>
                     <div class="soc-pct">—</div>
+                    <div class="soc-caption" hidden></div>
                   </div>
                 </div>
               </div>
@@ -1290,6 +1479,8 @@
 
       this._els = {
         root,
+        socMetric: root.querySelector(".soc-metric"),
+        rangeMetric: root.querySelector(".range-metric"),
         socHeroValue: root.querySelector(".soc-hero-value"),
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
@@ -1313,7 +1504,9 @@
         batterySub: root.querySelector('[data-action="battery"] .tile-sub'),
         socFill: root.querySelector(".soc-fill"),
         socBolt: root.querySelector(".soc-bolt"),
+        socCenterIcon: root.querySelector(".soc-center-icon"),
         socPct: root.querySelector(".soc-pct"),
+        socCaption: root.querySelector(".soc-caption"),
         toast: root.querySelector(".toast"),
       };
 
@@ -1576,13 +1769,28 @@
         alertTire.onclick = () => this._moreInfo(this._entities.tireWarn);
       }
 
+      if (this._els.socMetric) {
+        this._els.socMetric.onclick = () => this._moreInfo(this._entities.soc);
+      }
+      if (this._els.rangeMetric) {
+        this._els.rangeMetric.onclick = () =>
+          this._moreInfo(this._entities.range);
+      }
+
       if (tempTile) {
         tempTile.onclick = () =>
           this._moreInfo(this._entities.climate || this._entities.insideTemp);
       }
       if (batteryTile) {
         batteryTile.onclick = () =>
-          this._moreInfo(this._entities.soc || this._entities.chargeStatus);
+          this._moreInfo(
+            this._entities.chargePower ||
+              this._entities.remainChargeTime ||
+              this._entities.chargeLimit ||
+              this._entities.charging ||
+              this._entities.soc ||
+              this._entities.chargeStatus
+          );
       }
 
       this._handlersBound = true;
@@ -1619,6 +1827,11 @@
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
       const chargePower = stateObj(this._hass, this._entities.chargePower);
+      const chargeLimit = stateObj(this._hass, this._entities.chargeLimit);
+      const chargeSchedule = stateObj(
+        this._hass,
+        this._entities.chargeSchedule
+      );
       const lock = stateObj(this._hass, this._entities.lock);
       const anyDoor = stateObj(this._hass, this._entities.anyDoor);
       const anyWindow = stateObj(this._hass, this._entities.anyWindow);
@@ -1637,8 +1850,6 @@
         (rangeState && rangeState.attributes.unit_of_measurement) || "km";
 
       const soc = socState && !isUnavailable(socState) ? Number(socState.state) : NaN;
-      const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : 0;
-      const dashOffset = SOC_CIRCUMFERENCE * (1 - socPct / 100);
 
       const climateOn =
         climate &&
@@ -1663,8 +1874,18 @@
         plugged,
         remain,
         chargeStatus,
-        chargePower
+        chargePower,
+        chargeSchedule
       );
+      const chargeRing = deriveChargeRing({
+        charging,
+        plugged,
+        soc,
+        remain,
+        power: chargePower,
+        limit: chargeLimit,
+      });
+      const dashOffset = SOC_CIRCUMFERENCE * (1 - chargeRing.fill / 100);
 
       const hero = resolveHeroImage(
         this._hass,
@@ -1682,6 +1903,8 @@
       );
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
+      setDisabled(this._els.socMetric, !this._entities.soc);
+      setDisabled(this._els.rangeMetric, !this._entities.range);
       setText(this._els.vehicleStatus, vehicleStatus.text);
       if (this._els.vehicleStatus) {
         this._els.vehicleStatus.classList.toggle(
@@ -1783,19 +2006,30 @@
         this._els.batteryTile &&
         this._els.batteryTile.querySelector(".tile-title");
       if (batteryTitle) {
-        setText(
-          batteryTitle,
-          chargingOn || plugged ? "Charging" : "Charge"
-        );
+        setText(batteryTitle, chargingOn ? "Charging" : "Charge");
       }
       setText(this._els.batterySub, batterySub);
       this._els.socFill.setAttribute("stroke-dashoffset", String(dashOffset));
-      this._els.socBolt.hidden = !chargingOn;
-      // Ring keeps SOC as a glanceable figure; detail lives in the subtitle.
-      setText(
-        this._els.socPct,
-        Number.isFinite(soc) ? `${Math.round(soc)}%` : "—"
-      );
+      this._els.socBolt.hidden = !chargeRing.bolt;
+      if (this._els.socCenterIcon) {
+        if (chargeRing.icon) {
+          setIcon(this._els.socCenterIcon, chargeRing.icon);
+          this._els.socCenterIcon.hidden = false;
+        } else {
+          this._els.socCenterIcon.hidden = true;
+        }
+      }
+      if (this._els.socPct) {
+        const showText = !!chargeRing.text;
+        this._els.socPct.hidden = !showText;
+        if (showText) setText(this._els.socPct, chargeRing.text);
+        this._els.socPct.classList.toggle("compact", !!chargeRing.compact);
+      }
+      if (this._els.socCaption) {
+        const showCaption = !!chargeRing.caption;
+        this._els.socCaption.hidden = !showCaption;
+        if (showCaption) setText(this._els.socCaption, chargeRing.caption);
+      }
     }
   }
 
