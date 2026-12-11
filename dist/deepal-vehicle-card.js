@@ -471,8 +471,8 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 180px;
-      margin: 4px 0 6px;
+      min-height: 220px;
+      margin: 2px -6px 6px;
       position: relative;
     }
 
@@ -481,9 +481,9 @@
     }
 
     .hero img {
-      width: 100%;
-      max-width: 100%;
-      max-height: 210px;
+      width: 108%;
+      max-width: none;
+      max-height: 255px;
       object-fit: contain;
       filter: var(--deepal-hero-shadow);
       user-select: none;
