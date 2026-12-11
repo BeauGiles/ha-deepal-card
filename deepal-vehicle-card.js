@@ -26,7 +26,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.8.1";
+  const CARD_VERSION = "1.8.2";
   /** Remote paint catalog — edit paints.json on main to refresh cutouts without a card bump. */
   const DEFAULT_PAINTS_URL =
     "https://cdn.jsdelivr.net/gh/BeauGiles/ha-deepal-card@main/paints.json";
@@ -582,9 +582,9 @@
       display: flex;
       justify-content: center;
       align-items: flex-end;
-      min-height: 0;
+      min-height: 160px;
       /* Cutouts have transparent padding above the roof — tuck under range. */
-      margin: -36px -8px 0;
+      margin: -24px -8px 0;
       position: relative;
       z-index: 1;
       overflow: visible;
@@ -600,11 +600,15 @@
       max-height: 280px;
       object-fit: contain;
       /* Extra lift: transparent padding in the PNG sits above the roof. */
-      margin-top: -18px;
+      margin-top: -12px;
       filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
       transition: opacity 0.18s ease;
+    }
+
+    .hero img.loading {
+      opacity: 0;
     }
 
     .hero img[hidden],
@@ -1767,7 +1771,70 @@
       };
 
       this._bindControlHandlers();
+      this._bindHeroImage();
       this._domReady = true;
+    }
+
+    _bindHeroImage() {
+      const img = this._els.heroImg;
+      if (!img || img._deepalBound) return;
+      img._deepalBound = true;
+      img.decoding = "async";
+      img.addEventListener("load", () => {
+        if (!this._els.heroImg) return;
+        this._els.heroImg.classList.remove("loading");
+        this._els.heroImg.hidden = false;
+        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = true;
+        this._heroLoadFailed = false;
+      });
+      img.addEventListener("error", () => {
+        if (!this._els.heroImg) return;
+        this._els.heroImg.classList.remove("loading");
+        this._els.heroImg.hidden = true;
+        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
+        // Allow a later _update to retry the same URL after a failure.
+        this._lastImgSrc = null;
+        this._heroLoadFailed = true;
+        if (!this._heroRetryTimer && this._pendingHeroSrc) {
+          this._heroRetryTimer = setTimeout(() => {
+            this._heroRetryTimer = null;
+            const retry = this._pendingHeroSrc;
+            this._pendingHeroSrc = null;
+            if (retry) this._setHeroImage(retry);
+          }, 1500);
+        }
+      });
+    }
+
+    _setHeroImage(url) {
+      if (!this._els.heroImg) return;
+      this._pendingHeroSrc = url || null;
+      if (!url) {
+        this._els.heroImg.removeAttribute("src");
+        this._els.heroImg.classList.remove("loading");
+        this._els.heroImg.hidden = true;
+        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
+        this._lastImgSrc = null;
+        return;
+      }
+      if (url === this._lastImgSrc && !this._els.heroImg.hidden) {
+        return;
+      }
+      const alreadyCached =
+        this._els.heroImg.complete &&
+        this._els.heroImg.naturalWidth > 0 &&
+        this._els.heroImg.currentSrc === url;
+      this._lastImgSrc = url;
+      if (this._els.heroImg.src !== url) {
+        this._els.heroImg.classList.add("loading");
+        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
+        this._els.heroImg.hidden = true;
+        this._els.heroImg.src = url;
+      } else if (alreadyCached || this._els.heroImg.complete) {
+        this._els.heroImg.classList.remove("loading");
+        this._els.heroImg.hidden = false;
+        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = true;
+      }
     }
 
     async _resolveEntities() {
@@ -2264,17 +2331,7 @@
           hero.angles.length > 1 ? "Tap to change angle" : "";
       }
 
-      if (img) {
-        if (img !== this._lastImgSrc) {
-          this._els.heroImg.src = img;
-          this._lastImgSrc = img;
-        }
-        this._els.heroImg.hidden = false;
-        this._els.heroPlaceholder.hidden = true;
-      } else {
-        this._els.heroImg.hidden = true;
-        this._els.heroPlaceholder.hidden = false;
-      }
+      this._setHeroImage(img || null);
 
       setDisabled(this._els.lockBtn, !this._entities.lock);
       setIcon(this._els.lockIcon, locked ? "mdi:lock" : "mdi:lock-open-variant");
