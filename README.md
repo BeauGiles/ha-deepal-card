@@ -2,7 +2,7 @@
 
 Lovelace card that mirrors the official Deepal app **home** screen for use with [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud).
 
-Shows estimated range, charging status, vehicle image, lock / windows / boot / find-car controls, and Temperature + Battery tiles.
+Shows estimated range, a vehicle status line (Locked / Unlocked / Charging / open doors, etc.), Cosmic Yellow cutouts, lock / windows / boot / find-car controls, and Temperature + Battery tiles.
 
 ## Requirements
 
@@ -76,7 +76,12 @@ entities:
   climate: climate.my_car_cabin_climate
   remain_charge_time_hhmm: sensor.my_car_remaining_charge_time_h_mm
   any_window_open: binary_sensor.my_car_any_window
+  any_door_open: binary_sensor.my_car_any_door
   trunk: binary_sensor.my_car_boot
+  hood: binary_sensor.my_car_hood
+  charge_con_status: binary_sensor.my_car_charge_cable
+  tire_low_pressure: binary_sensor.my_car_low_tyre_pressure
+  connect_status: binary_sensor.my_car_online
 ```
 
 ## Controls
@@ -88,8 +93,10 @@ entities:
 | Boot | Open if closed, close if open |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Temperature tile | More-info on cabin climate |
-| Battery tile | More-info on state of charge |
+| Status under car | Priority: Offline → Unlocked → Door/Bonnet/Boot/Windows open → Charging → Plugged in → Climate on → Locked |
+| Alert icons | Door / window / boot / tyre warnings (tap for more-info) |
+| Temperature tile | Cabin temp; power ring shows climate running |
+| Battery tile | Unplugged / Plugged in / Charging / Remaining … |
 
 ## Manual install
 

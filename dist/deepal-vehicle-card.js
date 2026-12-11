@@ -24,7 +24,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.3.2";
+  const CARD_VERSION = "1.4.0";
 
   const BACKGROUNDS = [
     "soft",
@@ -121,7 +121,13 @@
     { key: "cabin_climate", domain: "climate", slot: "climate" },
     { key: "remain_charge_time_hhmm", domain: "sensor", slot: "remainChargeTime" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
+    { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
+    { key: "hood", domain: "binary_sensor", slot: "hood" },
+    { key: "charge_con_status", domain: "binary_sensor", slot: "pluggedAc" },
+    { key: "dc_charge_gun_connect_status", domain: "binary_sensor", slot: "pluggedDc" },
+    { key: "tire_low_pressure", domain: "binary_sensor", slot: "tireWarn" },
+    { key: "connect_status", domain: "binary_sensor", slot: "online" },
   ];
 
   const SLOT_OVERRIDE_KEYS = {
@@ -148,8 +154,20 @@
     remain_charge_time_hhmm: "remainChargeTime",
     any_window: "anyWindow",
     any_window_open: "anyWindow",
+    any_door: "anyDoor",
+    any_door_open: "anyDoor",
     boot: "bootOpenState",
     trunk: "bootOpenState",
+    hood: "hood",
+    plugged: "pluggedAc",
+    plugged_ac: "pluggedAc",
+    charge_con_status: "pluggedAc",
+    plugged_dc: "pluggedDc",
+    dc_charge_gun_connect_status: "pluggedDc",
+    tire_warn: "tireWarn",
+    tire_low_pressure: "tireWarn",
+    online: "online",
+    connect_status: "online",
   };
 
   const SOC_RADIUS = 34;
@@ -368,7 +386,7 @@
       box-sizing: border-box;
       position: relative;
       overflow: hidden;
-      min-height: 540px;
+      min-height: 500px;
     }
 
     .wrap::before {
@@ -445,15 +463,13 @@
       display: none;
     }
 
-    /* Volvo-card style: edge-bleed, zoomed cutout that owns the mid-card */
     .hero {
       display: flex;
       justify-content: center;
-      align-items: flex-end;
-      min-height: 280px;
-      margin: 0 -16px 4px;
+      align-items: center;
+      min-height: 180px;
+      margin: 4px 0 6px;
       position: relative;
-      overflow: hidden;
     }
 
     .hero.cycle {
@@ -461,17 +477,14 @@
     }
 
     .hero img {
-      width: 156%;
-      max-width: none;
-      height: auto;
-      max-height: 340px;
+      width: 100%;
+      max-width: 100%;
+      max-height: 210px;
       object-fit: contain;
-      object-position: 48% 62%;
       filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
       transition: opacity 0.18s ease;
-      transform: translateY(8%);
     }
 
     .hero img[hidden],
@@ -480,8 +493,8 @@
     }
 
     .hero-placeholder {
-      width: 70%;
-      height: 70%;
+      width: 72%;
+      height: 120px;
       border-radius: 16px;
       background: var(--deepal-hero-placeholder);
       display: flex;
@@ -491,9 +504,9 @@
       font-size: 13px;
     }
 
-    .lock-state {
+    .vehicle-status {
       text-align: center;
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 500;
       letter-spacing: -0.02em;
       color: var(--deepal-subtext);
@@ -501,8 +514,43 @@
       min-height: 1.2em;
     }
 
-    .lock-state:empty {
+    .vehicle-status:empty {
       display: none;
+    }
+
+    .vehicle-status.attention {
+      color: var(--deepal-accent);
+    }
+
+    .alert-icons {
+      display: none;
+      justify-content: flex-end;
+      gap: 8px;
+      margin: 0 2px 8px;
+    }
+
+    .alert-icons.show {
+      display: flex;
+    }
+
+    .alert-icon {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #ff8a4c;
+      padding: 4px;
+      cursor: pointer;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    }
+
+    .alert-icon[data-alert="tire"] {
+      color: #ff5a5a;
+    }
+
+    .alert-icon ha-icon {
+      --mdc-icon-size: 22px;
+      width: 22px;
+      height: 22px;
     }
 
     .controls {
@@ -566,6 +614,12 @@
 
     .ctrl-btn.busy {
       border-color: var(--deepal-accent);
+    }
+
+    .ctrl-btn.attention {
+      background: var(--deepal-accent);
+      border-color: var(--deepal-accent);
+      color: #fff;
     }
 
     .ctrl-btn.busy::after {
@@ -865,6 +919,68 @@
     return { url: entityImageUrl(hass, entityId), angle: null, angles: [] };
   }
 
+  function isOn(state) {
+    return !!(state && !isUnavailable(state) && state.state === "on");
+  }
+
+  /**
+   * Primary status under the car — priority inspired by ha-volvo-card,
+   * worded for Deepal entities (not a Volvo UI clone).
+   */
+  function deriveVehicleStatus(ctx) {
+    const {
+      lock,
+      charging,
+      plugged,
+      anyDoor,
+      anyWindow,
+      boot,
+      hood,
+      climateOn,
+      online,
+    } = ctx;
+
+    if (online && !isUnavailable(online) && online.state === "off") {
+      return { text: "Offline", attention: true };
+    }
+    if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
+      return { text: "Unlocked", attention: true };
+    }
+    if (isOn(anyDoor)) return { text: "Door open", attention: true };
+    if (isOn(hood)) return { text: "Bonnet open", attention: true };
+    if (isOn(boot)) return { text: "Boot open", attention: true };
+    if (isOn(anyWindow)) return { text: "Windows open", attention: true };
+    if (isOn(charging)) return { text: "Charging", attention: false };
+    if (plugged) return { text: "Plugged in", attention: false };
+    if (climateOn) return { text: "Climate on", attention: false };
+    if (lock && !isUnavailable(lock) && lock.state === "locked") {
+      return { text: "Locked", attention: false };
+    }
+    return { text: "", attention: false };
+  }
+
+  function deriveChargeTile(charging, plugged, remain, chargeStatus) {
+    if (isOn(charging)) {
+      if (remain && !isUnavailable(remain) && remain.state) {
+        return `Remaining ${remain.state}`;
+      }
+      return "Charging";
+    }
+    if (plugged) return "Plugged in";
+    if (chargeStatus && !isUnavailable(chargeStatus)) {
+      const raw = String(chargeStatus.state || "");
+      if (/not\s*charg/i.test(raw)) return "Unplugged";
+      return raw;
+    }
+    return plugged === false ? "Unplugged" : "Battery";
+  }
+
+  function deriveClimateTile(climateOn, insideTemp) {
+    if (climateOn) return "Running";
+    if (insideTemp && !isUnavailable(insideTemp)) return "Not running";
+    return "Climate";
+  }
+
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
     node.dispatchEvent(new CustomEvent(type, { detail, bubbles, composed }));
   }
@@ -1023,7 +1139,21 @@
             <img class="hero-img" alt="Vehicle" hidden />
             <div class="hero-placeholder">Vehicle image</div>
           </div>
-          <div class="lock-state"></div>
+          <div class="vehicle-status"></div>
+          <div class="alert-icons">
+            <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
+              <ha-icon icon="mdi:car-door"></ha-icon>
+            </button>
+            <button type="button" class="alert-icon" data-alert="window" hidden title="Window open">
+              <ha-icon icon="mdi:window-open-variant"></ha-icon>
+            </button>
+            <button type="button" class="alert-icon" data-alert="boot" hidden title="Boot open">
+              <ha-icon icon="mdi:car-back"></ha-icon>
+            </button>
+            <button type="button" class="alert-icon" data-alert="tire" hidden title="Low tyre pressure">
+              <ha-icon icon="mdi:car-tire-alert"></ha-icon>
+            </button>
+          </div>
 
           <div class="controls">
             <div class="controls-head">
@@ -1088,7 +1218,11 @@
         hero: root.querySelector(".hero"),
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
-        lockState: root.querySelector(".lock-state"),
+        vehicleStatus: root.querySelector(".vehicle-status"),
+        alertDoor: root.querySelector('[data-alert="door"]'),
+        alertWindow: root.querySelector('[data-alert="window"]'),
+        alertBoot: root.querySelector('[data-alert="boot"]'),
+        alertTire: root.querySelector('[data-alert="tire"]'),
         lockBtn: root.querySelector('[data-action="lock"]'),
         lockIcon: root.querySelector('[data-action="lock"] ha-icon'),
         windowsBtn: root.querySelector('[data-action="windows"]'),
@@ -1259,6 +1393,10 @@
         findBtn,
         tempTile,
         batteryTile,
+        alertDoor,
+        alertWindow,
+        alertBoot,
+        alertTire,
       } = this._els;
 
       if (hero) hero.onclick = () => this._cycleHeroAngle();
@@ -1287,6 +1425,19 @@
         };
         findBtn.onpointerleave = cancelHold;
         findBtn.onpointercancel = cancelHold;
+      }
+
+      if (alertDoor) {
+        alertDoor.onclick = () => this._moreInfo(this._entities.anyDoor);
+      }
+      if (alertWindow) {
+        alertWindow.onclick = () => this._moreInfo(this._entities.anyWindow);
+      }
+      if (alertBoot) {
+        alertBoot.onclick = () => this._moreInfo(this._entities.bootOpenState);
+      }
+      if (alertTire) {
+        alertTire.onclick = () => this._moreInfo(this._entities.tireWarn);
       }
 
       if (tempTile) {
@@ -1332,6 +1483,15 @@
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
       const lock = stateObj(this._hass, this._entities.lock);
+      const anyDoor = stateObj(this._hass, this._entities.anyDoor);
+      const anyWindow = stateObj(this._hass, this._entities.anyWindow);
+      const boot = stateObj(this._hass, this._entities.bootOpenState);
+      const hood = stateObj(this._hass, this._entities.hood);
+      const pluggedAc = stateObj(this._hass, this._entities.pluggedAc);
+      const pluggedDc = stateObj(this._hass, this._entities.pluggedDc);
+      const tireWarn = stateObj(this._hass, this._entities.tireWarn);
+      const online = stateObj(this._hass, this._entities.online);
+      const plugged = isOn(pluggedAc) || isOn(pluggedDc);
 
       const rangeValue =
         rangeState && !isUnavailable(rangeState)
@@ -1339,13 +1499,6 @@
           : "—";
       const rangeUnit =
         (rangeState && rangeState.attributes.unit_of_measurement) || "km";
-
-      let statusText = "";
-      if (chargeStatus && !isUnavailable(chargeStatus)) {
-        statusText = chargeStatus.state;
-      } else if (charging && charging.state === "on") {
-        statusText = "Charging";
-      }
 
       const soc = socState && !isUnavailable(socState) ? Number(socState.state) : NaN;
       const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : 0;
@@ -1356,16 +1509,32 @@
         !isUnavailable(climate) &&
         !["off", "unavailable", "unknown"].includes(climate.state);
 
-      let batterySub = "Battery";
-      if (charging && charging.state === "on") {
-        if (remain && !isUnavailable(remain) && remain.state) {
-          batterySub = `Remaining ${remain.state}`;
-        } else {
-          batterySub = "Charging";
-        }
-      } else if (chargeStatus && !isUnavailable(chargeStatus)) {
-        batterySub = chargeStatus.state;
+      const vehicleStatus = deriveVehicleStatus({
+        lock,
+        charging,
+        plugged,
+        anyDoor,
+        anyWindow,
+        boot,
+        hood,
+        climateOn,
+        online,
+      });
+
+      // Keep a short charge cue under range only while actively charging.
+      let statusText = "";
+      if (isOn(charging)) {
+        statusText = remain && !isUnavailable(remain) && remain.state
+          ? `Charging · ${remain.state}`
+          : "Charging";
       }
+
+      const batterySub = deriveChargeTile(
+        charging,
+        plugged,
+        remain,
+        chargeStatus
+      );
 
       const hero = resolveHeroImage(
         this._hass,
@@ -1376,15 +1545,34 @@
       if (hero.angle) this._activeAngle = hero.angle;
       const img = hero.url;
       const locked = lock && lock.state === "locked";
-      const chargingOn = !!(charging && charging.state === "on");
+      const chargingOn = isOn(charging);
 
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
       setText(this._els.status, statusText);
-      setText(
-        this._els.lockState,
-        this._entities.lock ? (locked ? "Locked" : "Unlocked") : ""
-      );
+      setText(this._els.vehicleStatus, vehicleStatus.text);
+      if (this._els.vehicleStatus) {
+        this._els.vehicleStatus.classList.toggle(
+          "attention",
+          !!vehicleStatus.attention
+        );
+      }
+
+      const showDoor = isOn(anyDoor);
+      const showWindow = isOn(anyWindow);
+      const showBoot = isOn(boot);
+      const showTire = isOn(tireWarn);
+      if (this._els.alertDoor) this._els.alertDoor.hidden = !showDoor;
+      if (this._els.alertWindow) this._els.alertWindow.hidden = !showWindow;
+      if (this._els.alertBoot) this._els.alertBoot.hidden = !showBoot;
+      if (this._els.alertTire) this._els.alertTire.hidden = !showTire;
+      const alertRow = this._els.root && this._els.root.querySelector(".alert-icons");
+      if (alertRow) {
+        alertRow.classList.toggle(
+          "show",
+          showDoor || showWindow || showBoot || showTire
+        );
+      }
 
       if (this._els.hero) {
         this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
@@ -1407,6 +1595,12 @@
       setDisabled(this._els.lockBtn, !this._entities.lock);
       setIcon(this._els.lockIcon, locked ? "mdi:lock" : "mdi:lock-open-variant");
       setBusy(this._els.lockBtn, this._busy === this._entities.lock);
+      if (this._els.lockBtn) {
+        this._els.lockBtn.classList.toggle(
+          "attention",
+          !!(lock && lock.state === "unlocked")
+        );
+      }
 
       setDisabled(
         this._els.windowsBtn,
@@ -1439,6 +1633,15 @@
       );
 
       setText(this._els.tempSub, formatTemp(insideTemp));
+      if (this._els.tempTile) {
+        const climateLabel = deriveClimateTile(climateOn, insideTemp);
+        const tempTitle = this._els.tempTile.querySelector(".tile-title");
+        if (tempTitle && climateOn) setText(tempTitle, "Temperature");
+        // Keep cabin temp as primary sub; climate running shows on power ring.
+        if (!insideTemp || isUnavailable(insideTemp)) {
+          setText(this._els.tempSub, climateLabel);
+        }
+      }
       this._els.powerRing.classList.toggle("on", climateOn);
 
       setText(this._els.batterySub, batterySub);
