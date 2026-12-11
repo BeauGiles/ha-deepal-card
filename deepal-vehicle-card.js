@@ -6,6 +6,7 @@
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   name: Olive                            # optional title (defaults to HA device name)
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
+ *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
  *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
  *   background: soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
@@ -25,7 +26,12 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.7.1";
+  const CARD_VERSION = "1.8.0";
+  /** Remote paint catalog — edit paints.json on main to refresh cutouts without a card bump. */
+  const DEFAULT_PAINTS_URL =
+    "https://cdn.jsdelivr.net/gh/BeauGiles/ha-deepal-card@main/paints.json";
+  const DEFAULT_PAINTS_URL_FALLBACK =
+    "https://raw.githubusercontent.com/BeauGiles/ha-deepal-card/main/paints.json";
   /** Second tap must land within this window (same idea as ha-volvo-card). */
   const CONFIRM_MS = 4000;
   /** Door/window/boot open this long before it becomes an alert chip. */
@@ -106,6 +112,9 @@
     white: "comet",
     blue: "celestial",
   };
+
+  /** @type {Map<string, Promise<boolean>>} */
+  const paintsCatalogFetches = new Map();
 
   /** @type {Array<{key: string, domain: string, slot: string}>} */
   const ENTITY_SLOTS = [
@@ -1017,6 +1026,100 @@
     return match ? match[1] : value;
   }
 
+  function paintsCatalogUrl(config) {
+    const custom =
+      config && typeof config.paints_url === "string"
+        ? config.paints_url.trim()
+        : "";
+    return custom || DEFAULT_PAINTS_URL;
+  }
+
+  function mergePaintsCatalog(catalog) {
+    if (!catalog || typeof catalog !== "object") return false;
+    const paints =
+      catalog.paints && typeof catalog.paints === "object"
+        ? catalog.paints
+        : catalog;
+    let changed = false;
+    for (const [key, spec] of Object.entries(paints)) {
+      if (!spec || typeof spec !== "object") continue;
+      if (key === "version" || key === "updated" || key === "notes") continue;
+      const images =
+        spec.images && typeof spec.images === "object" ? spec.images : {};
+      const existing = PAINTS[key] || {
+        label: key,
+        background: key,
+        images: {},
+      };
+      /** @type {Record<string, string>} */
+      const nextImages = { ...(existing.images || {}) };
+      for (const [angle, url] of Object.entries(images)) {
+        const normalized =
+          normalizeMediaUrl(url) || (isHttpUrl(url) ? String(url) : null);
+        if (!normalized) continue;
+        if (nextImages[angle] !== normalized) {
+          nextImages[angle] = normalized;
+          changed = true;
+        }
+      }
+      const label =
+        typeof spec.label === "string" ? spec.label : existing.label;
+      const background =
+        typeof spec.background === "string"
+          ? spec.background
+          : existing.background;
+      if (!PAINTS[key]) changed = true;
+      if (PAINTS[key] && PAINTS[key].label !== label) changed = true;
+      if (PAINTS[key] && PAINTS[key].background !== background) {
+        changed = true;
+      }
+      PAINTS[key] = { label, background, images: nextImages };
+    }
+    return changed;
+  }
+
+  async function fetchPaintsJson(url) {
+    const response = await fetch(url, { cache: "no-cache" });
+    if (!response.ok) {
+      throw new Error(`paints catalog HTTP ${response.status}`);
+    }
+    return response.json();
+  }
+
+  /**
+   * Overlay remote paints.json onto bundled PAINTS. Shared across card instances.
+   * Failures are ignored — bundled cutouts keep working.
+   */
+  function ensurePaintsCatalog(config) {
+    const primary = paintsCatalogUrl(config);
+    const cached = paintsCatalogFetches.get(primary);
+    if (cached) return cached;
+
+    const promise = (async () => {
+      const urls =
+        primary === DEFAULT_PAINTS_URL
+          ? [DEFAULT_PAINTS_URL, DEFAULT_PAINTS_URL_FALLBACK]
+          : [primary];
+      for (const url of urls) {
+        try {
+          const catalog = await fetchPaintsJson(url);
+          return mergePaintsCatalog(catalog);
+        } catch (err) {
+          // eslint-disable-next-line no-console
+          console.warn(
+            "deepal-vehicle-card: paints catalog fetch failed",
+            url,
+            err
+          );
+        }
+      }
+      return false;
+    })();
+
+    paintsCatalogFetches.set(primary, promise);
+    return promise;
+  }
+
   function paintKey(value) {
     if (!value || typeof value !== "string") return null;
     const key = value.trim().toLowerCase().replace(/\s+/g, "_");
@@ -1384,6 +1487,8 @@
       this._registryPromise = null;
       this._deviceRegistryPromise = null;
       this._resolvePending = false;
+      this._bootstrapPending = false;
+      this._paintsReady = false;
       this._domReady = false;
       this._handlersBound = false;
       this._busy = null;
@@ -1435,13 +1540,14 @@
       this._deviceName = "";
       this._registryPromise = null;
       this._deviceRegistryPromise = null;
+      this._paintsReady = false;
       this._lastSignature = "";
       this._lastImgSrc = null;
       this._activeAngle = resolveAngle(this._config, this._config.angle);
       this._ensureDom();
       this._applyTheme();
       if (this._hass) {
-        this._resolveEntities().then(() => this._update());
+        this._bootstrap();
       }
     }
 
@@ -1450,11 +1556,32 @@
       this._applyTheme();
       if (!this._config) return;
       this._ensureDom();
-      if (!Object.keys(this._entities).length) {
-        this._resolveEntities().then(() => this._update());
+      if (!Object.keys(this._entities).length || !this._paintsReady) {
+        this._bootstrap();
         return;
       }
       this._update();
+    }
+
+    async _bootstrap() {
+      if (!this._config || !this._hass || this._bootstrapPending) return;
+      this._bootstrapPending = true;
+      try {
+        await Promise.all([
+          this._resolveEntities(),
+          ensurePaintsCatalog(this._config).then((changed) => {
+            this._paintsReady = true;
+            if (changed) this._lastSignature = "";
+          }),
+        ]);
+        this._activeAngle = resolveAngle(
+          this._config,
+          this._activeAngle || this._config.angle
+        );
+        this._update();
+      } finally {
+        this._bootstrapPending = false;
+      }
     }
 
     get hass() {

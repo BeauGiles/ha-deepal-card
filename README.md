@@ -38,8 +38,9 @@ angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 | `angle:` | Starting view when the paint has multiple angles |
 | `image:` | Single URL override (`https://…` or `/local/…`) |
 | `images:` | Optional per-angle URL overrides |
+| `paints_url:` | Optional remote catalog URL (defaults to this repo’s `paints.json`) |
 
-Cosmic Yellow is the fully wired paint. Other colours can be completed later with more angle URLs.
+Paint cutouts are listed in [`paints.json`](./paints.json). The card ships with the same URLs bundled, then overlays the remote catalog at load so you can add angles / refresh Wix links on `main` without a HACS card bump. Cosmic Yellow has all three angles; other colours currently have sideback — fill those in via `paints.json` when you have more cutouts.
 
 Wix `/v1/fill/…` links are fine — the card strips them back to the raw transparent PNG.
 
