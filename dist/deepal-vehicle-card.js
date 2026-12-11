@@ -130,13 +130,37 @@
     { key: "charge_schedule_control", domain: "switch", slot: "chargeSchedule" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
     { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
+    { key: "front_left_door_open", domain: "binary_sensor", slot: "doorFl" },
+    { key: "front_right_door_open", domain: "binary_sensor", slot: "doorFr" },
+    { key: "rear_left_door_open", domain: "binary_sensor", slot: "doorRl" },
+    { key: "rear_right_door_open", domain: "binary_sensor", slot: "doorRr" },
+    { key: "front_left_window_open", domain: "binary_sensor", slot: "winFl" },
+    { key: "front_right_window_open", domain: "binary_sensor", slot: "winFr" },
+    { key: "rear_left_window_open", domain: "binary_sensor", slot: "winRl" },
+    { key: "rear_right_window_open", domain: "binary_sensor", slot: "winRr" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
     { key: "hood", domain: "binary_sensor", slot: "hood" },
+    { key: "front_trunk", domain: "binary_sensor", slot: "frontTrunk" },
     { key: "charge_con_status", domain: "binary_sensor", slot: "pluggedAc" },
     { key: "dc_charge_gun_connect_status", domain: "binary_sensor", slot: "pluggedDc" },
     { key: "tire_low_pressure", domain: "binary_sensor", slot: "tireWarn" },
     { key: "connect_status", domain: "binary_sensor", slot: "online" },
     { key: "vehicle_status", domain: "sensor", slot: "vehicleStatus" },
+  ];
+
+  /** Display order for the secondary openings line. */
+  const OPENING_LINES = [
+    { slot: "doorFl", label: "Front Left Door Open", kind: "door" },
+    { slot: "doorFr", label: "Front Right Door Open", kind: "door" },
+    { slot: "doorRl", label: "Rear Left Door Open", kind: "door" },
+    { slot: "doorRr", label: "Rear Right Door Open", kind: "door" },
+    { slot: "bootOpenState", label: "Boot Open", kind: "door" },
+    { slot: "hood", label: "Bonnet Open", kind: "door" },
+    { slot: "frontTrunk", label: "Front Boot Open", kind: "door" },
+    { slot: "winFl", label: "Front Left Window Open", kind: "window" },
+    { slot: "winFr", label: "Front Right Window Open", kind: "window" },
+    { slot: "winRl", label: "Rear Left Window Open", kind: "window" },
+    { slot: "winRr", label: "Rear Right Window Open", kind: "window" },
   ];
 
   const SLOT_OVERRIDE_KEYS = {
@@ -172,9 +196,18 @@
     any_window_open: "anyWindow",
     any_door: "anyDoor",
     any_door_open: "anyDoor",
+    front_left_door_open: "doorFl",
+    front_right_door_open: "doorFr",
+    rear_left_door_open: "doorRl",
+    rear_right_door_open: "doorRr",
+    front_left_window_open: "winFl",
+    front_right_window_open: "winFr",
+    rear_left_window_open: "winRl",
+    rear_right_window_open: "winRr",
     boot: "bootOpenState",
     trunk: "bootOpenState",
     hood: "hood",
+    front_trunk: "frontTrunk",
     plugged: "pluggedAc",
     plugged_ac: "pluggedAc",
     charge_con_status: "pluggedAc",
@@ -575,14 +608,18 @@
       font-size: 13px;
     }
 
-    .vehicle-status {
+    .status-stack {
       text-align: center;
+      margin: 2px 0 12px;
+      min-height: 1.2em;
+    }
+
+    .vehicle-status {
       font-size: 20px;
       font-weight: 500;
       letter-spacing: -0.02em;
       color: var(--deepal-subtext);
-      margin: 2px 0 12px;
-      min-height: 1.2em;
+      line-height: 1.25;
     }
 
     .vehicle-status:empty {
@@ -591,6 +628,26 @@
 
     .vehicle-status.attention {
       color: var(--deepal-accent);
+    }
+
+    .opening-status {
+      margin-top: 4px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      color: var(--deepal-subtext);
+      opacity: 0.92;
+      line-height: 1.3;
+    }
+
+    .opening-status:empty,
+    .opening-status[hidden] {
+      display: none !important;
+    }
+
+    .opening-status.attention {
+      color: var(--deepal-accent);
+      opacity: 1;
     }
 
     .alert-icons {
@@ -1062,47 +1119,13 @@
   }
 
   function deriveVehicleStatus(ctx) {
-    const {
-      lock,
-      charging,
-      plugged,
-      anyDoor,
-      anyWindow,
-      boot,
-      hood,
-      climateOn,
-      locked,
-      vehicleStatus,
-    } = ctx;
+    const { lock, charging, plugged, climateOn, vehicleStatus } = ctx;
 
+    // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", attention: true };
-    }
-    if (isOn(anyDoor)) {
-      return {
-        text: "Door open",
-        attention: openingWarns(anyDoor, { locked, doorLike: true }),
-      };
-    }
-    if (isOn(hood)) {
-      return {
-        text: "Bonnet open",
-        attention: openingWarns(hood, { locked, doorLike: true }),
-      };
-    }
-    if (isOn(boot)) {
-      return {
-        text: "Boot open",
-        attention: openingWarns(boot, { locked, doorLike: true }),
-      };
-    }
-    if (isOn(anyWindow)) {
-      return {
-        text: "Windows open",
-        attention: openingWarns(anyWindow, { locked, doorLike: false }),
-      };
     }
     // Prefer vehicle_status "In use" over Locked / Charging / Climate — it's the
     // single best "someone's using the car" signal (stays on at lights).
@@ -1116,6 +1139,58 @@
       return { text: "Locked", attention: false };
     }
     return { text: "", attention: false };
+  }
+
+  /**
+   * Secondary line: specific openings, immediately (not delayed).
+   * e.g. "Front Right Door Open" or "Front Left Door Open + 4 more".
+   */
+  function deriveOpeningStatus(hass, entities, { locked }) {
+    /** @type {Array<{ label: string, kind: string, state: any }>} */
+    const open = [];
+    for (const spec of OPENING_LINES) {
+      const state = stateObj(hass, entities[spec.slot]);
+      if (isOn(state)) {
+        open.push({ label: spec.label, kind: spec.kind, state });
+      }
+    }
+
+    // Fall back to aggregate binaries if no per-opening entities resolved.
+    if (!open.length) {
+      const anyDoor = stateObj(hass, entities.anyDoor);
+      const anyWindow = stateObj(hass, entities.anyWindow);
+      const boot = stateObj(hass, entities.bootOpenState);
+      const hood = stateObj(hass, entities.hood);
+      if (isOn(anyDoor)) {
+        open.push({ label: "Door Open", kind: "door", state: anyDoor });
+      }
+      if (isOn(boot)) {
+        open.push({ label: "Boot Open", kind: "door", state: boot });
+      }
+      if (isOn(hood)) {
+        open.push({ label: "Bonnet Open", kind: "door", state: hood });
+      }
+      if (isOn(anyWindow)) {
+        open.push({
+          label: "Window Open",
+          kind: "window",
+          state: anyWindow,
+        });
+      }
+    }
+
+    if (!open.length) return { text: "", attention: false };
+
+    const first = open[0].label;
+    const more = open.length - 1;
+    const text = more > 0 ? `${first} + ${more} more` : first;
+    const attention = open.some((item) =>
+      openingWarns(item.state, {
+        locked,
+        doorLike: item.kind === "door",
+      })
+    );
+    return { text, attention };
   }
 
   function formatChargePower(state) {
@@ -1443,7 +1518,10 @@
             <img class="hero-img" alt="Vehicle" hidden />
             <div class="hero-placeholder">Vehicle image</div>
           </div>
-          <div class="vehicle-status"></div>
+          <div class="status-stack">
+            <div class="vehicle-status"></div>
+            <div class="opening-status" hidden></div>
+          </div>
           <div class="alert-icons">
             <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
               <ha-icon icon="mdi:car-door"></ha-icon>
@@ -1528,6 +1606,7 @@
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
         vehicleStatus: root.querySelector(".vehicle-status"),
+        openingStatus: root.querySelector(".opening-status"),
         alertDoor: root.querySelector('[data-alert="door"]'),
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
@@ -1934,13 +2013,11 @@
         lock,
         charging,
         plugged,
-        anyDoor,
-        anyWindow,
-        boot,
-        hood,
         climateOn,
-        locked,
         vehicleStatus: vehicleUse,
+      });
+      const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
+        locked,
       });
 
       const batterySub = deriveChargeTile(
@@ -1996,9 +2073,23 @@
           !!vehicleStatus.attention
         );
       }
+      if (this._els.openingStatus) {
+        if (openingStatus.text) {
+          setText(this._els.openingStatus, openingStatus.text);
+          this._els.openingStatus.hidden = false;
+          this._els.openingStatus.classList.toggle(
+            "attention",
+            !!openingStatus.attention
+          );
+        } else {
+          setText(this._els.openingStatus, "");
+          this._els.openingStatus.hidden = true;
+          this._els.openingStatus.classList.remove("attention");
+        }
+      }
 
       // Alert chips only after the opening has been open a while (or door-like
-      // on a locked car). Status text above can still say "Door open" sooner.
+      // on a locked car). The secondary status line shows openings immediately.
       const showDoor = openingWarns(anyDoor, { locked, doorLike: true });
       const showWindow = openingWarns(anyWindow, { locked, doorLike: false });
       const showBoot = openingWarns(boot, { locked, doorLike: true });
@@ -2014,7 +2105,21 @@
           showDoor || showWindow || showBoot || showTire
         );
       }
-      this._scheduleOpenWarnRefresh([anyDoor, anyWindow, boot, hood]);
+      this._scheduleOpenWarnRefresh([
+        anyDoor,
+        anyWindow,
+        boot,
+        hood,
+        stateObj(this._hass, this._entities.doorFl),
+        stateObj(this._hass, this._entities.doorFr),
+        stateObj(this._hass, this._entities.doorRl),
+        stateObj(this._hass, this._entities.doorRr),
+        stateObj(this._hass, this._entities.winFl),
+        stateObj(this._hass, this._entities.winFr),
+        stateObj(this._hass, this._entities.winRl),
+        stateObj(this._hass, this._entities.winRr),
+        stateObj(this._hass, this._entities.frontTrunk),
+      ]);
 
       if (this._els.hero) {
         this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
