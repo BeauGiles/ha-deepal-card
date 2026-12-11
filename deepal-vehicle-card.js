@@ -25,7 +25,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.7.0";
+  const CARD_VERSION = "1.7.1";
   /** Second tap must land within this window (same idea as ha-volvo-card). */
   const CONFIRM_MS = 4000;
   /** Door/window/boot open this long before it becomes an alert chip. */
@@ -479,7 +479,7 @@
     }
 
     .metrics {
-      padding: 0 4px 2px;
+      padding: 0 4px 0;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
@@ -487,13 +487,13 @@
     }
 
     .card-title {
-      font-size: 15px;
+      font-size: 20px;
       font-weight: 600;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
       color: var(--deepal-text);
-      opacity: 0.92;
-      margin: 0 0 4px;
+      opacity: 0.95;
+      margin: 0 0 6px;
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -548,7 +548,7 @@
     }
 
     .range-line {
-      margin-top: 4px;
+      margin-top: 2px;
       font-size: 16px;
       font-weight: 500;
       color: var(--deepal-subtext);
@@ -570,9 +570,9 @@
     .hero {
       display: flex;
       justify-content: center;
-      align-items: center;
-      min-height: 220px;
-      margin: 2px -6px 6px;
+      align-items: flex-end;
+      min-height: 0;
+      margin: -4px -8px 2px;
       position: relative;
     }
 
@@ -581,9 +581,9 @@
     }
 
     .hero img {
-      width: 108%;
+      width: 118%;
       max-width: none;
-      max-height: 255px;
+      max-height: 280px;
       object-fit: contain;
       filter: var(--deepal-hero-shadow);
       user-select: none;
@@ -610,7 +610,7 @@
 
     .status-stack {
       text-align: center;
-      margin: 2px 0 12px;
+      margin: 0 0 10px;
       min-height: 1.2em;
     }
 
