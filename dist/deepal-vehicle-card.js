@@ -24,7 +24,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.3.0";
+  const CARD_VERSION = "1.3.1";
 
   const BACKGROUNDS = [
     "soft",
@@ -433,12 +433,6 @@
       margin-left: 2px;
     }
 
-    .updated {
-      margin-top: 6px;
-      font-size: 13px;
-      color: var(--deepal-subtext);
-    }
-
     .status {
       margin-top: 4px;
       font-size: 14px;
@@ -455,8 +449,8 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 170px;
-      margin: 4px 0 8px;
+      min-height: 250px;
+      margin: 2px -8px 10px;
       position: relative;
     }
 
@@ -465,8 +459,9 @@
     }
 
     .hero img {
+      width: 100%;
       max-width: 100%;
-      max-height: 200px;
+      max-height: 280px;
       object-fit: contain;
       filter: var(--deepal-hero-shadow);
       user-select: none;
@@ -480,8 +475,8 @@
     }
 
     .hero-placeholder {
-      width: 72%;
-      height: 120px;
+      width: 84%;
+      height: 180px;
       border-radius: 16px;
       background: var(--deepal-hero-placeholder);
       display: flex;
@@ -752,21 +747,6 @@
     return !state || state.state === "unavailable" || state.state === "unknown";
   }
 
-  function formatUpdated(state) {
-    if (!state || isUnavailable(state)) return "Updated —";
-    const raw = state.state;
-    const date = new Date(raw);
-    if (Number.isNaN(date.getTime())) {
-      return `Updated on ${raw}`;
-    }
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    const hh = String(date.getHours()).padStart(2, "0");
-    const mm = String(date.getMinutes()).padStart(2, "0");
-    return `Updated on ${y}-${m}-${d} ${hh}:${mm}`;
-  }
-
   function formatTemp(state) {
     if (!state || isUnavailable(state)) return "Cabin —";
     const unit = state.attributes.unit_of_measurement || "°C";
@@ -1017,7 +997,6 @@
             <div class="range-row">
               <div class="range"><span class="range-value">—</span><span class="range-unit">km</span></div>
             </div>
-            <div class="updated">Updated —</div>
             <div class="status"></div>
           </div>
 
@@ -1085,7 +1064,6 @@
         root,
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
-        updated: root.querySelector(".updated"),
         status: root.querySelector(".status"),
         hero: root.querySelector(".hero"),
         heroImg: root.querySelector(".hero-img"),
@@ -1329,7 +1307,6 @@
       const socState = stateObj(this._hass, this._entities.soc);
       const chargeStatus = stateObj(this._hass, this._entities.chargeStatus);
       const charging = stateObj(this._hass, this._entities.charging);
-      const lastUpdated = stateObj(this._hass, this._entities.lastUpdated);
       const insideTemp = stateObj(this._hass, this._entities.insideTemp);
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
@@ -1382,7 +1359,6 @@
 
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
-      setText(this._els.updated, formatUpdated(lastUpdated));
       setText(this._els.status, statusText);
 
       if (this._els.hero) {
