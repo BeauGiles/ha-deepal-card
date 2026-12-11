@@ -2,7 +2,7 @@
 
 Lovelace card that mirrors the official Deepal app **home** screen for use with [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud).
 
-Shows estimated range, last-updated time, charging status, vehicle image, lock / windows / boot / find-car controls, and Temperature + Battery tiles.
+Shows estimated range, charging status, vehicle image, lock / windows / boot / find-car controls, and Temperature + Battery tiles.
 
 ## Requirements
 
@@ -64,7 +64,6 @@ entities:
   soc: sensor.my_car_state_of_charge
   charge_status: sensor.my_car_charging_status
   charging: binary_sensor.my_car_charging
-  last_updated_at: sensor.my_car_vehicle_data_timestamp
   image: image.my_car_vehicle_image
   lock: lock.my_car_doors
   windows_lower: button.my_car_lower_windows

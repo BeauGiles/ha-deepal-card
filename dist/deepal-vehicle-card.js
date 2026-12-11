@@ -24,7 +24,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.3.0";
+  const CARD_VERSION = "1.3.2";
 
   const BACKGROUNDS = [
     "soft",
@@ -364,11 +364,11 @@
     .wrap {
       background: var(--deepal-wrap-bg);
       border-radius: var(--deepal-radius);
-      padding: 20px 18px 18px;
+      padding: 18px 16px 16px;
       box-sizing: border-box;
       position: relative;
       overflow: hidden;
-      min-height: 520px;
+      min-height: 540px;
     }
 
     .wrap::before {
@@ -411,7 +411,7 @@
     }
 
     .metrics {
-      padding: 0 4px 8px;
+      padding: 0 4px 4px;
     }
 
     .range-row {
@@ -421,22 +421,16 @@
     }
 
     .range {
-      font-size: 42px;
+      font-size: 44px;
       font-weight: 700;
       letter-spacing: -0.03em;
-      line-height: 1.1;
+      line-height: 1.05;
     }
 
     .range-unit {
       font-size: 20px;
       font-weight: 600;
       margin-left: 2px;
-    }
-
-    .updated {
-      margin-top: 6px;
-      font-size: 13px;
-      color: var(--deepal-subtext);
     }
 
     .status {
@@ -451,13 +445,15 @@
       display: none;
     }
 
+    /* Volvo-card style: edge-bleed, zoomed cutout that owns the mid-card */
     .hero {
       display: flex;
       justify-content: center;
-      align-items: center;
-      min-height: 170px;
-      margin: 4px 0 8px;
+      align-items: flex-end;
+      min-height: 280px;
+      margin: 0 -16px 4px;
       position: relative;
+      overflow: hidden;
     }
 
     .hero.cycle {
@@ -465,13 +461,17 @@
     }
 
     .hero img {
-      max-width: 100%;
-      max-height: 200px;
+      width: 156%;
+      max-width: none;
+      height: auto;
+      max-height: 340px;
       object-fit: contain;
+      object-position: 48% 62%;
       filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
       transition: opacity 0.18s ease;
+      transform: translateY(8%);
     }
 
     .hero img[hidden],
@@ -480,8 +480,8 @@
     }
 
     .hero-placeholder {
-      width: 72%;
-      height: 120px;
+      width: 70%;
+      height: 70%;
       border-radius: 16px;
       background: var(--deepal-hero-placeholder);
       display: flex;
@@ -489,6 +489,20 @@
       justify-content: center;
       color: var(--deepal-muted);
       font-size: 13px;
+    }
+
+    .lock-state {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--deepal-subtext);
+      margin: 2px 0 12px;
+      min-height: 1.2em;
+    }
+
+    .lock-state:empty {
+      display: none;
     }
 
     .controls {
@@ -752,21 +766,6 @@
     return !state || state.state === "unavailable" || state.state === "unknown";
   }
 
-  function formatUpdated(state) {
-    if (!state || isUnavailable(state)) return "Updated —";
-    const raw = state.state;
-    const date = new Date(raw);
-    if (Number.isNaN(date.getTime())) {
-      return `Updated on ${raw}`;
-    }
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    const hh = String(date.getHours()).padStart(2, "0");
-    const mm = String(date.getMinutes()).padStart(2, "0");
-    return `Updated on ${y}-${m}-${d} ${hh}:${mm}`;
-  }
-
   function formatTemp(state) {
     if (!state || isUnavailable(state)) return "Cabin —";
     const unit = state.attributes.unit_of_measurement || "°C";
@@ -1017,7 +1016,6 @@
             <div class="range-row">
               <div class="range"><span class="range-value">—</span><span class="range-unit">km</span></div>
             </div>
-            <div class="updated">Updated —</div>
             <div class="status"></div>
           </div>
 
@@ -1025,6 +1023,7 @@
             <img class="hero-img" alt="Vehicle" hidden />
             <div class="hero-placeholder">Vehicle image</div>
           </div>
+          <div class="lock-state"></div>
 
           <div class="controls">
             <div class="controls-head">
@@ -1085,11 +1084,11 @@
         root,
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
-        updated: root.querySelector(".updated"),
         status: root.querySelector(".status"),
         hero: root.querySelector(".hero"),
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
+        lockState: root.querySelector(".lock-state"),
         lockBtn: root.querySelector('[data-action="lock"]'),
         lockIcon: root.querySelector('[data-action="lock"] ha-icon'),
         windowsBtn: root.querySelector('[data-action="windows"]'),
@@ -1329,7 +1328,6 @@
       const socState = stateObj(this._hass, this._entities.soc);
       const chargeStatus = stateObj(this._hass, this._entities.chargeStatus);
       const charging = stateObj(this._hass, this._entities.charging);
-      const lastUpdated = stateObj(this._hass, this._entities.lastUpdated);
       const insideTemp = stateObj(this._hass, this._entities.insideTemp);
       const climate = stateObj(this._hass, this._entities.climate);
       const remain = stateObj(this._hass, this._entities.remainChargeTime);
@@ -1382,8 +1380,11 @@
 
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
-      setText(this._els.updated, formatUpdated(lastUpdated));
       setText(this._els.status, statusText);
+      setText(
+        this._els.lockState,
+        this._entities.lock ? (locked ? "Locked" : "Unlocked") : ""
+      );
 
       if (this._els.hero) {
         this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
