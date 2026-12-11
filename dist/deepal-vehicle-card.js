@@ -5,19 +5,26 @@
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
- *   background: soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic
- *     soft (default) = app-like cool gradient
+ *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
+ *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
+ *   background: soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
+ *     soft (default) = app-like cool gradient (ignored when paint is set unless overridden)
  *     flat = solid colour
  *     garage / paint names = dark studio washes from the S07 exterior palette
- *   image: https://... or /local/...png     # optional transparent cutout (overrides entity image)
- *   entities:                              # optional overrides
+ *   angle: sidefront | side | sideback     # which cutout when paint/images has multiple
+ *   image: https://... or /local/...png    # single cutout (overrides paint + entity image)
+ *   images:                                # optional per-angle overrides
+ *     sidefront: https://...
+ *     side: https://...
+ *     sideback: https://...
+ *   entities:                              # optional entity overrides
  *     range: sensor.xxx
  *     soc: sensor.xxx
  *     ...
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.2.0";
+  const CARD_VERSION = "1.3.0";
 
   const BACKGROUNDS = [
     "soft",
@@ -29,7 +36,71 @@
     "lunar",
     "sunset",
     "cosmic",
+    "comet",
   ];
+
+  const ANGLES = ["sidefront", "side", "sideback"];
+
+  const wixMedia = (id) => `https://static.wixstatic.com/media/${id}`;
+
+  /** Transparent Deepal HK cutouts (raw PNG, not the /v1/fill AVIF transforms). */
+  const PAINTS = {
+    cosmic: {
+      label: "Cosmic Yellow",
+      background: "cosmic",
+      images: {
+        side: wixMedia("94846b_b4fb9cf0fdc242a5897125d4008f341d~mv2.png"),
+        sidefront: wixMedia("94846b_444b0443885b4aa9ab1a4d3d759a242b~mv2.png"),
+        sideback: wixMedia("94846b_3c7db36140e946c8a78f639c4fe6442a~mv2.png"),
+      },
+    },
+    sunset: {
+      label: "Sunset Orange",
+      background: "sunset",
+      images: {
+        sideback: wixMedia("94846b_d502c63412e0411f87acd85978dd2bbc~mv2.png"),
+      },
+    },
+    lunar: {
+      label: "Lunar Grey",
+      background: "lunar",
+      images: {
+        sideback: wixMedia("94846b_1d76b2ce5c934255a1faa838f0049a3f~mv2.png"),
+      },
+    },
+    eclipse: {
+      label: "Eclipse Black",
+      background: "eclipse",
+      images: {
+        sideback: wixMedia("94846b_bdc3ba0043bd4853bf4fa6be8d14c9a3~mv2.png"),
+      },
+    },
+    comet: {
+      label: "Comet White",
+      background: "comet",
+      images: {
+        sideback: wixMedia("94846b_e762ccdf622e48a587aff35e07920c02~mv2.png"),
+      },
+    },
+    celestial: {
+      label: "Celestial Blue",
+      background: "celestial",
+      images: {
+        sideback: wixMedia("94846b_86b0de3d254a425ea1a970f34e54389c~mv2.png"),
+      },
+    },
+  };
+
+  const PAINT_ALIASES = {
+    yellow: "cosmic",
+    green: "cosmic",
+    orange: "sunset",
+    grey: "lunar",
+    gray: "lunar",
+    black: "eclipse",
+    white: "comet",
+    blue: "celestial",
+  };
 
   /** @type {Array<{key: string, domain: string, slot: string}>} */
   const ENTITY_SLOTS = [
@@ -165,7 +236,8 @@
     :host([data-background="eclipse"]),
     :host([data-background="lunar"]),
     :host([data-background="sunset"]),
-    :host([data-background="cosmic"]) {
+    :host([data-background="cosmic"]),
+    :host([data-background="comet"]) {
       --deepal-card: rgba(18, 22, 20, 0.72);
       --deepal-text: #f4f6f4;
       --deepal-subtext: #b7c0b8;
@@ -274,6 +346,21 @@
         linear-gradient(180deg, #4a5020 0%, #16180c 100%);
     }
 
+    /* Comet White */
+    :host([data-background="comet"]) {
+      --deepal-bg: #2a3038;
+      --deepal-accent: #e8ecf2;
+      --deepal-battery: #4ed9c2;
+      --deepal-wrap-bg: radial-gradient(
+          120% 80% at 50% 26%,
+          #8a929c 0%,
+          #4a5460 42%,
+          #2a323c 76%,
+          #161a20 100%
+        ),
+        linear-gradient(180deg, #5a646e 0%, #1c2228 100%);
+    }
+
     .wrap {
       background: var(--deepal-wrap-bg);
       border-radius: var(--deepal-radius);
@@ -304,7 +391,8 @@
     :host([data-background="eclipse"]) .wrap::before,
     :host([data-background="lunar"]) .wrap::before,
     :host([data-background="sunset"]) .wrap::before,
-    :host([data-background="cosmic"]) .wrap::before {
+    :host([data-background="cosmic"]) .wrap::before,
+    :host([data-background="comet"]) .wrap::before {
       background: radial-gradient(
         90% 55% at 50% 12%,
         rgba(255, 255, 255, 0.08) 0%,
@@ -372,6 +460,10 @@
       position: relative;
     }
 
+    .hero.cycle {
+      cursor: pointer;
+    }
+
     .hero img {
       max-width: 100%;
       max-height: 200px;
@@ -379,6 +471,7 @@
       filter: var(--deepal-hero-shadow);
       user-select: none;
       pointer-events: none;
+      transition: opacity 0.18s ease;
     }
 
     .hero img[hidden],
@@ -692,14 +785,85 @@
     );
   }
 
-  function imageUrl(hass, entityId, overrideUrl) {
-    if (isHttpUrl(overrideUrl)) return overrideUrl;
+  /** Prefer raw Wix media PNGs — /v1/fill AVIF transforms flatten transparency. */
+  function normalizeMediaUrl(value) {
+    if (!isHttpUrl(value)) return null;
+    const match = String(value).match(
+      /^(https?:\/\/static\.wixstatic\.com\/media\/[^/?#]+)/i
+    );
+    return match ? match[1] : value;
+  }
+
+  function paintKey(value) {
+    if (!value || typeof value !== "string") return null;
+    const key = value.trim().toLowerCase().replace(/\s+/g, "_");
+    const aliased = PAINT_ALIASES[key] || key;
+    return PAINTS[aliased] ? aliased : null;
+  }
+
+  function paintSpec(config) {
+    const key = paintKey(config && config.paint);
+    return key ? PAINTS[key] : null;
+  }
+
+  function mergedPaintImages(config) {
+    const paint = paintSpec(config);
+    const overrides =
+      config && config.images && typeof config.images === "object"
+        ? config.images
+        : {};
+    /** @type {Record<string, string>} */
+    const merged = { ...(paint ? paint.images : {}), ...overrides };
+    /** @type {Record<string, string>} */
+    const out = {};
+    for (const [angle, url] of Object.entries(merged)) {
+      const normalized = normalizeMediaUrl(url);
+      if (normalized) out[angle] = normalized;
+    }
+    return out;
+  }
+
+  function availableAngles(config) {
+    const images = mergedPaintImages(config);
+    return ANGLES.filter((angle) => !!images[angle]);
+  }
+
+  function resolveAngle(config, current) {
+    const angles = availableAngles(config);
+    if (!angles.length) return null;
+    const preferred = (
+      current ||
+      (config && config.angle) ||
+      "sidefront"
+    )
+      .toString()
+      .trim()
+      .toLowerCase();
+    if (angles.includes(preferred)) return preferred;
+    return angles[0];
+  }
+
+  function entityImageUrl(hass, entityId) {
     const state = stateObj(hass, entityId);
     if (!state || isUnavailable(state)) return null;
     const token = state.attributes.access_token;
     if (!token) return state.attributes.entity_picture || null;
     // Stable URL: omit timestamp so the browser can keep the cached image.
     return `/api/image_proxy/${entityId}?token=${token}`;
+  }
+
+  function resolveHeroImage(hass, config, entityId, angle) {
+    const single = normalizeMediaUrl(config && config.image);
+    if (single) return { url: single, angle: null, angles: [] };
+
+    const images = mergedPaintImages(config);
+    const angles = ANGLES.filter((name) => !!images[name]);
+    if (angles.length) {
+      const chosen = resolveAngle(config, angle);
+      return { url: images[chosen], angle: chosen, angles };
+    }
+
+    return { url: entityImageUrl(hass, entityId), angle: null, angles: [] };
   }
 
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
@@ -746,6 +910,7 @@
       this._holdTimer = null;
       this._holdFired = false;
       this._lastImgSrc = null;
+      this._activeAngle = null;
       this._lastSignature = "";
       this._els = {};
     }
@@ -755,6 +920,8 @@
         entity: "",
         theme: "auto",
         background: "soft",
+        paint: "",
+        angle: "sidefront",
         image: "",
       };
     }
@@ -773,6 +940,8 @@
       this._config = {
         theme: "auto",
         background: "soft",
+        paint: "",
+        angle: "sidefront",
         image: "",
         ...config,
       };
@@ -780,6 +949,7 @@
       this._registryPromise = null;
       this._lastSignature = "";
       this._lastImgSrc = null;
+      this._activeAngle = resolveAngle(this._config, this._config.angle);
       this._ensureDom();
       this._applyTheme();
       if (this._hass) {
@@ -820,6 +990,11 @@
         .toString()
         .toLowerCase()
         .trim();
+      const paint = paintSpec(this._config);
+      // Paint drives the studio wash unless the user picked a non-default background.
+      if (paint && (!this._config.background || value === "soft")) {
+        return paint.background;
+      }
       return BACKGROUNDS.includes(value) ? value : "soft";
     }
 
@@ -912,6 +1087,7 @@
         rangeUnit: root.querySelector(".range-unit"),
         updated: root.querySelector(".updated"),
         status: root.querySelector(".status"),
+        hero: root.querySelector(".hero"),
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
         lockBtn: root.querySelector('[data-action="lock"]'),
@@ -1064,11 +1240,29 @@
       await this._pressButton(entityId, open ? "Closing boot." : "Opening boot.");
     }
 
+    _cycleHeroAngle() {
+      const angles = availableAngles(this._config);
+      if (angles.length < 2) return;
+      const current = resolveAngle(this._config, this._activeAngle);
+      const index = Math.max(0, angles.indexOf(current));
+      this._activeAngle = angles[(index + 1) % angles.length];
+      this._lastSignature = "";
+      this._update();
+    }
+
     _bindControlHandlers() {
       if (this._handlersBound) return;
-      const { lockBtn, windowsBtn, bootBtn, findBtn, tempTile, batteryTile } =
-        this._els;
+      const {
+        hero,
+        lockBtn,
+        windowsBtn,
+        bootBtn,
+        findBtn,
+        tempTile,
+        batteryTile,
+      } = this._els;
 
+      if (hero) hero.onclick = () => this._cycleHeroAngle();
       if (lockBtn) lockBtn.onclick = () => this._toggleLock();
       if (windowsBtn) windowsBtn.onclick = () => this._toggleWindows();
       if (bootBtn) bootBtn.onclick = () => this._toggleBoot();
@@ -1118,6 +1312,9 @@
       parts.push(`busy:${this._busy || ""}`);
       parts.push(`theme:${this._themeMode()}`);
       parts.push(`background:${this._backgroundMode()}`);
+      parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
+      parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
+      parts.push(`image:${(this._config && this._config.image) || ""}`);
       return parts.join("|");
     }
 
@@ -1172,11 +1369,14 @@
         batterySub = chargeStatus.state;
       }
 
-      const img = imageUrl(
+      const hero = resolveHeroImage(
         this._hass,
+        this._config,
         this._entities.image,
-        this._config.image
+        this._activeAngle
       );
+      if (hero.angle) this._activeAngle = hero.angle;
+      const img = hero.url;
       const locked = lock && lock.state === "locked";
       const chargingOn = !!(charging && charging.state === "on");
 
@@ -1184,6 +1384,12 @@
       setText(this._els.rangeUnit, rangeUnit);
       setText(this._els.updated, formatUpdated(lastUpdated));
       setText(this._els.status, statusText);
+
+      if (this._els.hero) {
+        this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
+        this._els.hero.title =
+          hero.angles.length > 1 ? "Tap to change angle" : "";
+      }
 
       if (img) {
         if (img !== this._lastImgSrc) {
@@ -1255,6 +1461,8 @@
       this._config = {
         theme: "auto",
         background: "soft",
+        paint: "",
+        angle: "sidefront",
         image: "",
         ...config,
       };
@@ -1283,6 +1491,22 @@
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
               </select>
+              <label style="display:block;margin-bottom:6px;">Paint (cutout)</label>
+              <select id="paint" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="">None (use entity / custom image)</option>
+                <option value="cosmic">Cosmic Yellow</option>
+                <option value="sunset">Sunset Orange</option>
+                <option value="lunar">Lunar Grey</option>
+                <option value="eclipse">Eclipse Black</option>
+                <option value="comet">Comet White</option>
+                <option value="celestial">Celestial Blue</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Angle</label>
+              <select id="angle" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="sidefront">Side front</option>
+                <option value="side">Side</option>
+                <option value="sideback">Side back</option>
+              </select>
               <label style="display:block;margin-bottom:6px;">Background</label>
               <select id="background" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="soft">Soft gradient (app-like)</option>
@@ -1294,6 +1518,7 @@
                 <option value="lunar">Lunar Grey</option>
                 <option value="sunset">Sunset Orange</option>
                 <option value="cosmic">Cosmic Yellow</option>
+                <option value="comet">Comet White</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Custom image URL (optional)</label>
               <input id="image" style="width:100%;padding:8px;box-sizing:border-box;"
@@ -1303,15 +1528,21 @@
           `;
           const input = this.querySelector("#entity");
           const theme = this.querySelector("#theme");
+          const paint = this.querySelector("#paint");
+          const angle = this.querySelector("#angle");
           const background = this.querySelector("#background");
           const image = this.querySelector("#image");
           theme.value = this._config.theme || "auto";
+          paint.value = this._config.paint || "";
+          angle.value = this._config.angle || "sidefront";
           background.value = this._config.background || "soft";
           const emit = () => {
             this._config = {
               ...this._config,
               entity: input.value.trim(),
               theme: theme.value,
+              paint: paint.value,
+              angle: angle.value,
               background: background.value,
               image: image.value.trim(),
             };
@@ -1319,6 +1550,8 @@
           };
           input.onchange = emit;
           theme.onchange = emit;
+          paint.onchange = emit;
+          angle.onchange = emit;
           background.onchange = emit;
           image.onchange = emit;
         }
@@ -1339,6 +1572,8 @@
       this._form.data = {
         entity: this._config.entity || "",
         theme: this._config.theme || "auto",
+        paint: this._config.paint || "",
+        angle: this._config.angle || "sidefront",
         background: this._config.background || "soft",
         image: this._config.image || "",
       };
@@ -1362,6 +1597,36 @@
           },
         },
         {
+          name: "paint",
+          selector: {
+            select: {
+              options: [
+                { value: "", label: "None (use entity / custom image)" },
+                { value: "cosmic", label: "Cosmic Yellow" },
+                { value: "sunset", label: "Sunset Orange" },
+                { value: "lunar", label: "Lunar Grey" },
+                { value: "eclipse", label: "Eclipse Black" },
+                { value: "comet", label: "Comet White" },
+                { value: "celestial", label: "Celestial Blue" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "angle",
+          selector: {
+            select: {
+              options: [
+                { value: "sidefront", label: "Side front" },
+                { value: "side", label: "Side" },
+                { value: "sideback", label: "Side back" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
           name: "background",
           selector: {
             select: {
@@ -1375,6 +1640,7 @@
                 { value: "lunar", label: "Lunar Grey" },
                 { value: "sunset", label: "Sunset Orange" },
                 { value: "cosmic", label: "Cosmic Yellow" },
+                { value: "comet", label: "Comet White" },
               ],
               mode: "dropdown",
             },
@@ -1388,6 +1654,8 @@
       this._form.computeLabel = (schema) => {
         if (schema.name === "entity") return "Deepal entity (anchor)";
         if (schema.name === "theme") return "Theme";
+        if (schema.name === "paint") return "Paint (cutout)";
+        if (schema.name === "angle") return "Angle";
         if (schema.name === "background") return "Background";
         if (schema.name === "image") return "Custom image URL (optional)";
         return schema.name;

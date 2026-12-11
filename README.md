@@ -21,15 +21,26 @@ Shows estimated range, last-updated time, charging status, vehicle image, lock /
 ```yaml
 type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
-theme: auto          # auto | light | dark
-background: soft     # soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic
-# Optional transparent cutout (looks best on gradients):
-# image: https://static.wixstatic.com/media/94846b_17c9554e9339404296329e66f7519168~mv2.png
-# or copy a PNG into config/www/ and use:
-# image: /local/deepal-s07.png
+theme: dark
+paint: cosmic          # Cosmic Yellow cutouts + matching studio wash
+angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 ```
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry.
+
+### Paint & image
+
+| Option | Meaning |
+| --- | --- |
+| `paint: cosmic` | Cosmic Yellow transparent cutouts (side / sidefront / sideback) + cosmic wash |
+| `paint: sunset` / `lunar` / `eclipse` / `comet` / `celestial` | Other S07 colours (sideback cutout where known) |
+| `angle:` | Starting view when the paint has multiple angles |
+| `image:` | Single URL override (`https://…` or `/local/…`) |
+| `images:` | Optional per-angle URL overrides |
+
+Cosmic Yellow is the fully wired paint. Other colours can be completed later with more angle URLs.
+
+Wix `/v1/fill/…` links are fine — the card strips them back to the raw transparent PNG.
 
 ### Theme & background
 
@@ -37,26 +48,11 @@ background: soft     # soft | flat | garage | nebula | celestial | eclipse | lun
 | --- | --- |
 | `theme: auto` | Follow Home Assistant dark mode |
 | `theme: light` / `dark` | Force chrome colours |
-| `background: soft` | Cool app-like gradient (default) |
+| `background: soft` | Cool app-like gradient (default when no paint) |
 | `background: flat` | Solid fill |
-| `background: garage` / `nebula` | Dark olive / Nebula Green studio wash |
-| `background: celestial` | Celestial Blue wash |
-| `background: eclipse` | Eclipse Black wash |
-| `background: lunar` | Lunar Grey wash |
-| `background: sunset` | Sunset Orange wash |
-| `background: cosmic` | Cosmic Yellow wash |
+| `background: garage` / `nebula` / `celestial` / `eclipse` / `lunar` / `sunset` / `cosmic` / `comet` | Studio washes |
 
-Paint-named backgrounds are inspired by the S07 exterior colour chart (marketing names only — not official brand assets shipped in this repo).
-
-### Transparent vehicle image
-
-The cloud API image usually has a solid studio backdrop. For gradients, use a transparent PNG via `image:`:
-
-```yaml
-image: https://static.wixstatic.com/media/94846b_17c9554e9339404296329e66f7519168~mv2.png
-```
-
-Or download a cutout into `config/www/` and set `image: /local/your-file.png` so Home Assistant serves it locally (more reliable than a third-party CDN).
+With `paint:` set, the matching wash is used unless you pick a non-`soft` `background:`.
 
 ### Optional entity overrides
 
@@ -92,6 +88,7 @@ entities:
 | Windows | Lower if closed, raise if any window open |
 | Boot | Open if closed, close if open |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn |
+| Hero image | Tap to cycle paint angles when more than one is available |
 | Temperature tile | More-info on cabin climate |
 | Battery tile | More-info on state of charge |
 
@@ -105,6 +102,6 @@ Copy `deepal-vehicle-card.js` into `config/www/`, then add a Lovelace resource:
 ## Notes
 
 - Not affiliated with Changan or Deepal
-- Uses Material Design icons; vehicle art comes from your integration image entity or an optional `image` URL you supply
+- Uses Material Design icons; vehicle art comes from paint presets, an optional `image` URL, or your integration image entity
 - Companion to [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud); keep that integration for telemetry and commands
 - After upgrading the card in HACS, hard-refresh the browser (or clear the Companion app cache) so the new JS loads
