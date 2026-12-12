@@ -30,7 +30,29 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.11.1";
+  const CARD_VERSION = "1.12.0";
+
+  /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
+  const FULL_GRID_OPTIONS = {
+    columns: "full",
+    rows: "auto",
+  };
+
+  function withFullGridOptions(config) {
+    const existing =
+      config && config.grid_options && typeof config.grid_options === "object"
+        ? config.grid_options
+        : {};
+    // Keep rows/min/max the user set in the layout editor, but always fill width.
+    return {
+      ...config,
+      grid_options: {
+        ...FULL_GRID_OPTIONS,
+        ...existing,
+        columns: "full",
+      },
+    };
+  }
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "find"];
   const DEFAULT_TILES = ["temperature", "charge"];
   const CONTROL_KEYS = ["lock", "windows", "boot", "find"];
@@ -1929,6 +1951,7 @@
         paint: "",
         angle: "sidefront",
         image: "",
+        grid_options: { ...FULL_GRID_OPTIONS },
       };
     }
 
@@ -2015,13 +2038,13 @@
     }
 
     /**
-     * Sections view: always fill the section column (like pre–grid-options).
+     * Sections view: always fill the section (incl. column_span: 2 → 24-col grids).
+     * Numeric 12 only fills half of a double-width section; "full" uses 1 / -1.
      * layout: wide only changes the internal side-by-side composition.
      */
     getGridOptions() {
       return {
-        columns: "full",
-        rows: "auto",
+        ...FULL_GRID_OPTIONS,
         min_columns: 6,
         min_rows: this._isWide() ? 4 : 5,
       };
@@ -3216,7 +3239,7 @@
             if (ctrlBoot.checked) nextControls.push("boot");
             if (ctrlFind.checked) nextControls.push("find");
             const nextTiles = [tileLeft.value, tileRight.value].filter(Boolean);
-            this._config = {
+            this._config = withFullGridOptions({
               ...this._config,
               entity: input.value.trim(),
               name: name.value.trim(),
@@ -3229,7 +3252,7 @@
               angle: angle.value,
               background: background.value,
               image: image.value.trim(),
-            };
+            });
             delete this._config.wide;
             delete this._config.tile_left;
             delete this._config.tile_right;
@@ -3272,12 +3295,12 @@
           delete value.show_find;
           delete value.tile_left;
           delete value.tile_right;
-          this._config = {
+          this._config = withFullGridOptions({
             ...this._config,
             ...value,
             controls: nextControls,
             tiles: nextTiles,
-          };
+          });
           fireEvent(this, "config-changed", { config: this._config });
         });
         this._form.computeLabel = (schema) => {
