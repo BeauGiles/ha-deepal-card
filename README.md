@@ -23,6 +23,15 @@ type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
 name: Olive            # optional; defaults to the Home Assistant device name
 layout: wide           # optional; standard (half) or wide (double-width sections)
+font: modern           # system | rounded | condensed | modern (or font_family: "…")
+controls:              # optional; default all four
+  - lock
+  - windows
+  - boot
+  - find
+tiles:                 # optional bottom tiles (max 2): temperature | charge | location
+  - temperature
+  - location
 theme: dark
 paint: cosmic          # Cosmic Yellow cutouts + matching studio wash
 angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
@@ -31,6 +40,8 @@ angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. The top-left title uses `name:` if set, otherwise the device name (e.g. Olive).
 
 In a **sections** dashboard, `layout: wide` defaults the card to **12 columns** (double the half-width `6`) and switches to a side-by-side layout (car left, controls right). You can still resize it in the UI.
+
+**Location tile** uses `device_tracker.*_location` (Home / Away / zone), shows a small map preview when GPS is available, and opens the tracker more-info map on tap.
 
 ### Paint & image
 
@@ -91,6 +102,7 @@ entities:
   tire_low_pressure: binary_sensor.my_car_low_tyre_pressure
   connect_status: binary_sensor.my_car_online
   vehicle_status: sensor.my_car_vehicle_status
+  location: device_tracker.my_car_location
 ```
 
 ## Controls
@@ -105,8 +117,12 @@ entities:
 | Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. Then separate lines for doors/boot and windows (e.g. `Front Left Door Open + 2 more` / `Front Left Window Open + 1 more`) |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
+| Controls | Card editor toggles, or `controls:` — `lock`, `windows`, `boot`, `find` |
+| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — `temperature`, `charge`, `location` (max 2) |
 | Temperature tile | Cabin temp; power ring shows climate running |
 | Charge tile | **Charging:** `11 kW · 1:23 left` + ETA/kW in the ring · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
+| Location tile | Home / Away / zone + map preview; tap opens tracker more-info |
+| Font | `font: system\|rounded\|condensed\|modern` or `font_family:` for a custom stack |
 
 ## Manual install
 
