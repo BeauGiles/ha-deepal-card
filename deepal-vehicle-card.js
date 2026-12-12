@@ -30,7 +30,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.12.0";
+  const CARD_VERSION = "1.12.1";
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -53,10 +53,58 @@
       },
     };
   }
+
+  function controlsToSlots(controls) {
+    const slots = [...(controls || [])];
+    while (slots.length < 4) slots.push("");
+    return slots.slice(0, 4);
+  }
+
+  function slotsToControls(slots) {
+    const out = [];
+    for (const slot of slots || []) {
+      if (!slot) continue;
+      if (CONTROL_KEYS.includes(slot) && !out.includes(slot)) out.push(slot);
+    }
+    return out;
+  }
+
+  function editorLabel(schema) {
+    const labels = {
+      entity: "Deepal entity (anchor)",
+      name: "Title (optional)",
+      layout: "Layout",
+      font: "Font",
+      tile_left: "Left tile",
+      tile_right: "Right tile",
+      control_1: "Vehicle control 1",
+      control_2: "Vehicle control 2",
+      control_3: "Vehicle control 3",
+      control_4: "Vehicle control 4",
+      theme: "Theme",
+      paint: "Paint (cutout colour)",
+      angle: "Camera angle",
+      background: "Background",
+      image: "Custom image URL (optional)",
+    };
+    return labels[schema.name] || schema.name;
+  }
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "find"];
   const DEFAULT_TILES = ["temperature", "charge"];
   const CONTROL_KEYS = ["lock", "windows", "boot", "find"];
+  const CONTROL_OPTIONS = [
+    { value: "lock", label: "Lock / unlock" },
+    { value: "windows", label: "Windows (lower / raise)" },
+    { value: "boot", label: "Boot (open / close)" },
+    { value: "find", label: "Find car (flash / hold horn)" },
+    { value: "", label: "None" },
+  ];
   const TILE_TYPES = ["temperature", "charge", "location"];
+  const TILE_OPTIONS = [
+    { value: "temperature", label: "Temperature (cabin + climate)" },
+    { value: "charge", label: "Charge (power, ETA, limit)" },
+    { value: "location", label: "Location / map" },
+  ];
   const FONT_PRESETS = {
     system:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
@@ -3141,24 +3189,49 @@
               </select>
               <label style="display:block;margin-bottom:6px;">Left tile</label>
               <select id="tile_left" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="temperature">Temperature</option>
-                <option value="charge">Charge</option>
+                <option value="temperature">Temperature (cabin + climate)</option>
+                <option value="charge">Charge (power, ETA, limit)</option>
                 <option value="location">Location / map</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Right tile</label>
               <select id="tile_right" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="temperature">Temperature</option>
-                <option value="charge">Charge</option>
+                <option value="temperature">Temperature (cabin + climate)</option>
+                <option value="charge">Charge (power, ETA, limit)</option>
                 <option value="location">Location / map</option>
                 <option value="">None</option>
               </select>
-              <fieldset style="border:1px solid rgba(127,127,127,0.35);border-radius:8px;padding:10px 12px;margin:0 0 12px;">
-                <legend style="padding:0 4px;">Vehicle controls</legend>
-                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_lock" /> Lock</label>
-                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_windows" /> Windows</label>
-                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_boot" /> Boot</label>
-                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_find" /> Find car (flash / hold horn)</label>
-              </fieldset>
+              <label style="display:block;margin-bottom:6px;">Vehicle control 1</label>
+              <select id="control_1" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="lock">Lock / unlock</option>
+                <option value="windows">Windows (lower / raise)</option>
+                <option value="boot">Boot (open / close)</option>
+                <option value="find">Find car (flash / hold horn)</option>
+                <option value="">None</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Vehicle control 2</label>
+              <select id="control_2" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="lock">Lock / unlock</option>
+                <option value="windows">Windows (lower / raise)</option>
+                <option value="boot">Boot (open / close)</option>
+                <option value="find">Find car (flash / hold horn)</option>
+                <option value="">None</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Vehicle control 3</label>
+              <select id="control_3" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="lock">Lock / unlock</option>
+                <option value="windows">Windows (lower / raise)</option>
+                <option value="boot">Boot (open / close)</option>
+                <option value="find">Find car (flash / hold horn)</option>
+                <option value="">None</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Vehicle control 4</label>
+              <select id="control_4" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="lock">Lock / unlock</option>
+                <option value="windows">Windows (lower / raise)</option>
+                <option value="boot">Boot (open / close)</option>
+                <option value="find">Find car (flash / hold horn)</option>
+                <option value="">None</option>
+              </select>
               <label style="display:block;margin-bottom:6px;">Theme</label>
               <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (match Home Assistant)</option>
@@ -3206,17 +3279,17 @@
           const font = this.querySelector("#font");
           const tileLeft = this.querySelector("#tile_left");
           const tileRight = this.querySelector("#tile_right");
-          const ctrlLock = this.querySelector("#ctrl_lock");
-          const ctrlWindows = this.querySelector("#ctrl_windows");
-          const ctrlBoot = this.querySelector("#ctrl_boot");
-          const ctrlFind = this.querySelector("#ctrl_find");
+          const control1 = this.querySelector("#control_1");
+          const control2 = this.querySelector("#control_2");
+          const control3 = this.querySelector("#control_3");
+          const control4 = this.querySelector("#control_4");
           const theme = this.querySelector("#theme");
           const paint = this.querySelector("#paint");
           const angle = this.querySelector("#angle");
           const background = this.querySelector("#background");
           const image = this.querySelector("#image");
           const tiles = parseTiles(this._config);
-          const controls = parseControls(this._config);
+          const slots = controlsToSlots(parseControls(this._config));
           layout.value =
             this._config.layout === "wide" || this._config.wide
               ? "wide"
@@ -3224,20 +3297,21 @@
           font.value = this._config.font || "system";
           tileLeft.value = tiles[0] || "temperature";
           tileRight.value = tiles[1] || "";
-          ctrlLock.checked = controls.includes("lock");
-          ctrlWindows.checked = controls.includes("windows");
-          ctrlBoot.checked = controls.includes("boot");
-          ctrlFind.checked = controls.includes("find");
+          control1.value = slots[0] || "";
+          control2.value = slots[1] || "";
+          control3.value = slots[2] || "";
+          control4.value = slots[3] || "";
           theme.value = this._config.theme || "auto";
           paint.value = this._config.paint || "";
           angle.value = this._config.angle || "sidefront";
           background.value = this._config.background || "soft";
           const emit = () => {
-            const nextControls = [];
-            if (ctrlLock.checked) nextControls.push("lock");
-            if (ctrlWindows.checked) nextControls.push("windows");
-            if (ctrlBoot.checked) nextControls.push("boot");
-            if (ctrlFind.checked) nextControls.push("find");
+            const nextControls = slotsToControls([
+              control1.value,
+              control2.value,
+              control3.value,
+              control4.value,
+            ]);
             const nextTiles = [tileLeft.value, tileRight.value].filter(Boolean);
             this._config = withFullGridOptions({
               ...this._config,
@@ -3264,10 +3338,10 @@
           font.onchange = emit;
           tileLeft.onchange = emit;
           tileRight.onchange = emit;
-          ctrlLock.onchange = emit;
-          ctrlWindows.onchange = emit;
-          ctrlBoot.onchange = emit;
-          ctrlFind.onchange = emit;
+          control1.onchange = emit;
+          control2.onchange = emit;
+          control3.onchange = emit;
+          control4.onchange = emit;
           theme.onchange = emit;
           paint.onchange = emit;
           angle.onchange = emit;
@@ -3283,18 +3357,23 @@
         this._form.addEventListener("value-changed", (ev) => {
           ev.stopPropagation();
           const value = { ...ev.detail.value };
-          const nextControls = [];
-          if (value.show_lock) nextControls.push("lock");
-          if (value.show_windows) nextControls.push("windows");
-          if (value.show_boot) nextControls.push("boot");
-          if (value.show_find) nextControls.push("find");
+          const nextControls = slotsToControls([
+            value.control_1,
+            value.control_2,
+            value.control_3,
+            value.control_4,
+          ]);
           const nextTiles = [value.tile_left, value.tile_right].filter(Boolean);
+          delete value.control_1;
+          delete value.control_2;
+          delete value.control_3;
+          delete value.control_4;
+          delete value.tile_left;
+          delete value.tile_right;
           delete value.show_lock;
           delete value.show_windows;
           delete value.show_boot;
           delete value.show_find;
-          delete value.tile_left;
-          delete value.tile_right;
           this._config = withFullGridOptions({
             ...this._config,
             ...value,
@@ -3303,31 +3382,13 @@
           });
           fireEvent(this, "config-changed", { config: this._config });
         });
-        this._form.computeLabel = (schema) => {
-          const labels = {
-            entity: "Anchor entity",
-            name: "Title",
-            layout: "Layout",
-            font: "Font",
-            tile_left: "Left tile",
-            tile_right: "Right tile",
-            show_lock: "Show lock control",
-            show_windows: "Show windows control",
-            show_boot: "Show boot control",
-            show_find: "Show find-car control",
-            theme: "Theme",
-            paint: "Paint",
-            angle: "Angle",
-            background: "Background",
-            image: "Custom image URL",
-          };
-          return labels[schema.name] || schema.name;
-        };
+        this._form.computeLabel = editorLabel;
         this.append(this._form);
       }
       this._form.hass = this._hass;
+      this._form.computeLabel = editorLabel;
       const tiles = parseTiles(this._config);
-      const controls = parseControls(this._config);
+      const slots = controlsToSlots(parseControls(this._config));
       this._form.data = {
         entity: this._config.entity || "",
         name: this._config.name || "",
@@ -3338,10 +3399,10 @@
         font: this._config.font || "system",
         tile_left: tiles[0] || "temperature",
         tile_right: tiles[1] || "",
-        show_lock: controls.includes("lock"),
-        show_windows: controls.includes("windows"),
-        show_boot: controls.includes("boot"),
-        show_find: controls.includes("find"),
+        control_1: slots[0] || "",
+        control_2: slots[1] || "",
+        control_3: slots[2] || "",
+        control_4: slots[3] || "",
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -3394,11 +3455,7 @@
           name: "tile_left",
           selector: {
             select: {
-              options: [
-                { value: "temperature", label: "Temperature" },
-                { value: "charge", label: "Charge" },
-                { value: "location", label: "Location / map" },
-              ],
+              options: TILE_OPTIONS,
               mode: "dropdown",
             },
           },
@@ -3407,20 +3464,35 @@
           name: "tile_right",
           selector: {
             select: {
-              options: [
-                { value: "temperature", label: "Temperature" },
-                { value: "charge", label: "Charge" },
-                { value: "location", label: "Location / map" },
-                { value: "", label: "None" },
-              ],
+              options: [...TILE_OPTIONS, { value: "", label: "None" }],
               mode: "dropdown",
             },
           },
         },
-        { name: "show_lock", selector: { boolean: {} } },
-        { name: "show_windows", selector: { boolean: {} } },
-        { name: "show_boot", selector: { boolean: {} } },
-        { name: "show_find", selector: { boolean: {} } },
+        {
+          name: "control_1",
+          selector: {
+            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+          },
+        },
+        {
+          name: "control_2",
+          selector: {
+            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+          },
+        },
+        {
+          name: "control_3",
+          selector: {
+            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+          },
+        },
+        {
+          name: "control_4",
+          selector: {
+            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+          },
+        },
         {
           name: "theme",
           selector: {
@@ -3489,15 +3561,6 @@
           selector: { text: {} },
         },
       ];
-      this._form.computeLabel = (schema) => {
-        if (schema.name === "entity") return "Deepal entity (anchor)";
-        if (schema.name === "theme") return "Theme";
-        if (schema.name === "paint") return "Paint (cutout)";
-        if (schema.name === "angle") return "Angle";
-        if (schema.name === "background") return "Background";
-        if (schema.name === "image") return "Custom image URL (optional)";
-        return schema.name;
-      };
     }
   }
 
