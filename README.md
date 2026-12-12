@@ -114,7 +114,7 @@ entities:
 | Boot | Tap twice to confirm open / close |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn (no confirm) |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. Then separate lines for doors/boot and windows (e.g. `Front Left Door Open + 2 more` / `Front Left Window Open + 1 more`) |
+| Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. If Unlocked/In use/Climate wins but the cable is connected, a **Plugged in** / **Charging** hint still shows underneath. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor toggles, or `controls:` — `lock`, `windows`, `boot`, `find` |

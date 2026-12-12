@@ -30,7 +30,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.10.0";
+  const CARD_VERSION = "1.11.0";
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "find"];
   const DEFAULT_TILES = ["temperature", "charge"];
   const CONTROL_KEYS = ["lock", "windows", "boot", "find"];
@@ -734,7 +734,147 @@
       cursor: pointer;
     }
 
+    /* Soft energy wash behind the cutout when plugged / charging.
+       --deepal-charge-progress (0–1) grows the glow as SOC nears the limit. */
+    .hero-ambient {
+      --deepal-ambient-size: calc(
+        0.55 + (var(--deepal-charge-progress, 0.45) * 0.7)
+      );
+      --deepal-ambient-strength: calc(
+        0.35 + (var(--deepal-charge-progress, 0.45) * 0.65)
+      );
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      width: calc(52% + (var(--deepal-charge-progress, 0.45) * 48%));
+      height: calc(42% + (var(--deepal-charge-progress, 0.45) * 42%));
+      transform: translate(-50%, -50%) scale(var(--deepal-ambient-size));
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      background:
+        radial-gradient(
+          55% 50% at 50% 55%,
+          color-mix(in srgb, var(--deepal-battery) 55%, transparent) 0%,
+          transparent 72%
+        ),
+        radial-gradient(
+          70% 60% at 35% 40%,
+          color-mix(in srgb, var(--deepal-accent) 28%, transparent) 0%,
+          transparent 68%
+        );
+      filter: blur(calc(6px + (var(--deepal-charge-progress, 0.45) * 10px)));
+      transition:
+        opacity 0.45s ease,
+        width 0.6s ease,
+        height 0.6s ease,
+        filter 0.6s ease;
+    }
+
+    .hero-ambient::after {
+      content: "";
+      position: absolute;
+      inset: calc(-12% - (var(--deepal-charge-progress, 0.45) * 16%));
+      border-radius: 50%;
+      background: conic-gradient(
+        from 180deg,
+        transparent 0%,
+        color-mix(in srgb, var(--deepal-battery) 35%, transparent) 18%,
+        transparent 36%,
+        color-mix(in srgb, var(--deepal-accent) 22%, transparent) 58%,
+        transparent 78%,
+        color-mix(in srgb, var(--deepal-battery) 28%, transparent) 100%
+      );
+      opacity: 0;
+      filter: blur(18px);
+    }
+
+    :host([data-charge="plugged"]) .hero-ambient {
+      opacity: calc(0.45 + (var(--deepal-charge-progress, 0.45) * 0.4));
+      animation: deepal-ambient-pulse 3.6s ease-in-out infinite;
+    }
+
+    :host([data-charge="charging"]) .hero-ambient {
+      opacity: calc(0.55 + (var(--deepal-charge-progress, 0.45) * 0.45));
+      animation: deepal-ambient-pulse 2.2s ease-in-out infinite;
+    }
+
+    :host([data-charge="charging"]) .hero-ambient::after {
+      opacity: calc(0.45 + (var(--deepal-charge-progress, 0.45) * 0.5));
+      animation: deepal-ambient-flow 4.8s linear infinite;
+    }
+
+    :host([data-charge="plugged"]) .wrap::before {
+      animation: deepal-wash-breathe 4.5s ease-in-out infinite;
+    }
+
+    :host([data-charge="charging"]) .wrap::before {
+      animation: deepal-wash-breathe 2.8s ease-in-out infinite;
+    }
+
+    @keyframes deepal-ambient-pulse {
+      0%,
+      100% {
+        transform: translate(-50%, -50%)
+          scale(calc(var(--deepal-ambient-size, 1) * 0.94));
+        opacity: calc(var(--deepal-ambient-strength, 0.55) * 0.72);
+      }
+      50% {
+        transform: translate(-50%, -50%)
+          scale(calc(var(--deepal-ambient-size, 1) * 1.08));
+        opacity: calc(var(--deepal-ambient-strength, 0.55) * 1.15);
+      }
+    }
+
+    @keyframes deepal-ambient-flow {
+      0% {
+        transform: rotate(0deg)
+          scale(calc(0.92 + (var(--deepal-charge-progress, 0.45) * 0.2)));
+      }
+      50% {
+        transform: rotate(180deg)
+          scale(calc(1.02 + (var(--deepal-charge-progress, 0.45) * 0.22)));
+      }
+      100% {
+        transform: rotate(360deg)
+          scale(calc(0.92 + (var(--deepal-charge-progress, 0.45) * 0.2)));
+      }
+    }
+
+    @keyframes deepal-wash-breathe {
+      0%,
+      100% {
+        opacity: calc(0.55 + (var(--deepal-charge-progress, 0.45) * 0.25));
+      }
+      50% {
+        opacity: calc(0.75 + (var(--deepal-charge-progress, 0.45) * 0.25));
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :host([data-charge="plugged"]) .hero-ambient,
+      :host([data-charge="charging"]) .hero-ambient,
+      :host([data-charge="charging"]) .hero-ambient::after,
+      :host([data-charge="plugged"]) .wrap::before,
+      :host([data-charge="charging"]) .wrap::before {
+        animation: none;
+      }
+
+      :host([data-charge="plugged"]) .hero-ambient,
+      :host([data-charge="charging"]) .hero-ambient {
+        opacity: calc(0.4 + (var(--deepal-charge-progress, 0.45) * 0.45));
+        transform: translate(-50%, -50%) scale(var(--deepal-ambient-size, 1));
+      }
+
+      :host([data-charge="charging"]) .hero-ambient::after {
+        opacity: calc(0.3 + (var(--deepal-charge-progress, 0.45) * 0.35));
+      }
+    }
+
     .hero img {
+      position: relative;
+      z-index: 1;
       width: 118%;
       max-width: none;
       max-height: 280px;
@@ -757,6 +897,8 @@
     }
 
     .hero-placeholder {
+      position: relative;
+      z-index: 1;
       width: 72%;
       height: 120px;
       border-radius: 16px;
@@ -772,6 +914,19 @@
       text-align: center;
       margin: 0 0 10px;
       min-height: 1.2em;
+    }
+
+    .charge-hint {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--deepal-battery);
+      letter-spacing: 0.01em;
+      margin-top: 2px;
+      opacity: 0.92;
+    }
+
+    .charge-hint[hidden] {
+      display: none !important;
     }
 
     .vehicle-status {
@@ -1514,6 +1669,17 @@
    * Ring fill stays SOC; center content depends on charge session state.
    * @returns {{ fill: number, text: string, caption: string, icon: string|null, bolt: boolean, compact: boolean }}
    */
+  /** 0–1 how close SOC is to the charge limit (target). */
+  function chargeProgressTowardLimit(soc, limitState) {
+    const limitRaw =
+      limitState && !isUnavailable(limitState)
+        ? Number(limitState.state)
+        : NaN;
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 100;
+    if (!Number.isFinite(soc)) return 0.45;
+    return Math.max(0, Math.min(1, soc / limit));
+  }
+
   function deriveChargeRing({ charging, plugged, soc, remain, power, limit }) {
     const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
     const fill = socPct == null ? 0 : socPct;
@@ -2045,11 +2211,13 @@
             </div>
 
             <div class="hero">
+              <div class="hero-ambient" aria-hidden="true"></div>
               <img class="hero-img" alt="Vehicle" hidden />
               <div class="hero-placeholder">Vehicle image</div>
             </div>
             <div class="status-stack">
               <div class="vehicle-status"></div>
+              <div class="charge-hint" hidden></div>
               <div class="opening-status door-openings" hidden></div>
               <div class="opening-status window-openings" hidden></div>
             </div>
@@ -2117,9 +2285,11 @@
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
         hero: root.querySelector(".hero"),
+        heroAmbient: root.querySelector(".hero-ambient"),
         heroImg: root.querySelector(".hero-img"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
         vehicleStatus: root.querySelector(".vehicle-status"),
+        chargeHint: root.querySelector(".charge-hint"),
         doorOpenings: root.querySelector(".door-openings"),
         windowOpenings: root.querySelector(".window-openings"),
         alertDoor: root.querySelector('[data-alert="door"]'),
@@ -2641,6 +2811,17 @@
       if (hero.angle) this._activeAngle = hero.angle;
       const img = hero.url;
       const chargingOn = isOn(charging);
+      const chargeMode = chargingOn ? "charging" : plugged ? "plugged" : "idle";
+      this.setAttribute("data-charge", chargeMode);
+      const towardLimit = chargeProgressTowardLimit(soc, chargeLimit);
+      if (chargeMode === "idle") {
+        this.style.removeProperty("--deepal-charge-progress");
+      } else {
+        this.style.setProperty(
+          "--deepal-charge-progress",
+          towardLimit.toFixed(3)
+        );
+      }
 
       const title = this._cardTitle();
       if (this._els.cardTitle) {
@@ -2666,6 +2847,25 @@
           "attention",
           !!vehicleStatus.attention
         );
+      }
+      // Unlocked / In use / Climate win over plug state in the primary line —
+      // keep plug/charge visible underneath so it still "updates".
+      if (this._els.chargeHint) {
+        const primaryIsCharge =
+          vehicleStatus.text === "Charging" ||
+          vehicleStatus.text === "Plugged in";
+        const hint = chargingOn
+          ? "Charging"
+          : plugged
+            ? "Plugged in"
+            : "";
+        if (hint && !primaryIsCharge) {
+          setText(this._els.chargeHint, hint);
+          this._els.chargeHint.hidden = false;
+        } else {
+          setText(this._els.chargeHint, "");
+          this._els.chargeHint.hidden = true;
+        }
       }
       const applyOpeningLine = (el, line) => {
         if (!el) return;
