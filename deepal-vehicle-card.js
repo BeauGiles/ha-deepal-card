@@ -1602,7 +1602,7 @@
 
   function parseControls(config) {
     const raw = config && config.controls;
-    if (!Array.isArray(raw) || !raw.length) return [...DEFAULT_CONTROLS];
+    if (!Array.isArray(raw)) return [...DEFAULT_CONTROLS];
     const out = [];
     for (const item of raw) {
       const key = String(item || "")
@@ -1621,17 +1621,19 @@
         out.push(aliased);
       }
     }
-    return out.length ? out : [...DEFAULT_CONTROLS];
+    return out;
   }
 
   function parseTiles(config) {
-    const raw =
+    let raw = config && config.tiles;
+    if (
+      !Array.isArray(raw) &&
       config &&
-      (config.tiles ||
-        (config.tile_left || config.tile_right
-          ? [config.tile_left, config.tile_right]
-          : null));
-    if (!Array.isArray(raw) || !raw.length) return [...DEFAULT_TILES];
+      (config.tile_left != null || config.tile_right != null)
+    ) {
+      raw = [config.tile_left, config.tile_right];
+    }
+    if (!Array.isArray(raw)) return [...DEFAULT_TILES];
     const out = [];
     for (const item of raw) {
       if (item == null || item === "") continue;
@@ -1652,7 +1654,7 @@
       }
       if (out.length >= 2) break;
     }
-    return out.length ? out : [...DEFAULT_TILES];
+    return out;
   }
 
   function resolveFontFamily(config) {
@@ -2918,6 +2920,26 @@
                 <option value="rounded">Rounded</option>
                 <option value="condensed">Condensed</option>
               </select>
+              <label style="display:block;margin-bottom:6px;">Left tile</label>
+              <select id="tile_left" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="temperature">Temperature</option>
+                <option value="charge">Charge</option>
+                <option value="location">Location / map</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Right tile</label>
+              <select id="tile_right" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="temperature">Temperature</option>
+                <option value="charge">Charge</option>
+                <option value="location">Location / map</option>
+                <option value="">None</option>
+              </select>
+              <fieldset style="border:1px solid rgba(127,127,127,0.35);border-radius:8px;padding:10px 12px;margin:0 0 12px;">
+                <legend style="padding:0 4px;">Vehicle controls</legend>
+                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_lock" /> Lock</label>
+                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_windows" /> Windows</label>
+                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_boot" /> Boot</label>
+                <label style="display:block;margin:4px 0;"><input type="checkbox" id="ctrl_find" /> Find car (flash / hold horn)</label>
+              </fieldset>
               <label style="display:block;margin-bottom:6px;">Theme</label>
               <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (match Home Assistant)</option>
@@ -2963,27 +2985,49 @@
           const name = this.querySelector("#name");
           const layout = this.querySelector("#layout");
           const font = this.querySelector("#font");
+          const tileLeft = this.querySelector("#tile_left");
+          const tileRight = this.querySelector("#tile_right");
+          const ctrlLock = this.querySelector("#ctrl_lock");
+          const ctrlWindows = this.querySelector("#ctrl_windows");
+          const ctrlBoot = this.querySelector("#ctrl_boot");
+          const ctrlFind = this.querySelector("#ctrl_find");
           const theme = this.querySelector("#theme");
           const paint = this.querySelector("#paint");
           const angle = this.querySelector("#angle");
           const background = this.querySelector("#background");
           const image = this.querySelector("#image");
+          const tiles = parseTiles(this._config);
+          const controls = parseControls(this._config);
           layout.value =
             this._config.layout === "wide" || this._config.wide
               ? "wide"
               : "standard";
           font.value = this._config.font || "system";
+          tileLeft.value = tiles[0] || "temperature";
+          tileRight.value = tiles[1] || "";
+          ctrlLock.checked = controls.includes("lock");
+          ctrlWindows.checked = controls.includes("windows");
+          ctrlBoot.checked = controls.includes("boot");
+          ctrlFind.checked = controls.includes("find");
           theme.value = this._config.theme || "auto";
           paint.value = this._config.paint || "";
           angle.value = this._config.angle || "sidefront";
           background.value = this._config.background || "soft";
           const emit = () => {
+            const nextControls = [];
+            if (ctrlLock.checked) nextControls.push("lock");
+            if (ctrlWindows.checked) nextControls.push("windows");
+            if (ctrlBoot.checked) nextControls.push("boot");
+            if (ctrlFind.checked) nextControls.push("find");
+            const nextTiles = [tileLeft.value, tileRight.value].filter(Boolean);
             this._config = {
               ...this._config,
               entity: input.value.trim(),
               name: name.value.trim(),
               layout: layout.value,
               font: font.value,
+              tiles: nextTiles,
+              controls: nextControls,
               theme: theme.value,
               paint: paint.value,
               angle: angle.value,
@@ -2991,12 +3035,20 @@
               image: image.value.trim(),
             };
             delete this._config.wide;
+            delete this._config.tile_left;
+            delete this._config.tile_right;
             fireEvent(this, "config-changed", { config: this._config });
           };
           input.onchange = emit;
           name.onchange = emit;
           layout.onchange = emit;
           font.onchange = emit;
+          tileLeft.onchange = emit;
+          tileRight.onchange = emit;
+          ctrlLock.onchange = emit;
+          ctrlWindows.onchange = emit;
+          ctrlBoot.onchange = emit;
+          ctrlFind.onchange = emit;
           theme.onchange = emit;
           paint.onchange = emit;
           angle.onchange = emit;
@@ -3011,12 +3063,52 @@
         this._form = document.createElement("ha-form");
         this._form.addEventListener("value-changed", (ev) => {
           ev.stopPropagation();
-          this._config = { ...this._config, ...ev.detail.value };
+          const value = { ...ev.detail.value };
+          const nextControls = [];
+          if (value.show_lock) nextControls.push("lock");
+          if (value.show_windows) nextControls.push("windows");
+          if (value.show_boot) nextControls.push("boot");
+          if (value.show_find) nextControls.push("find");
+          const nextTiles = [value.tile_left, value.tile_right].filter(Boolean);
+          delete value.show_lock;
+          delete value.show_windows;
+          delete value.show_boot;
+          delete value.show_find;
+          delete value.tile_left;
+          delete value.tile_right;
+          this._config = {
+            ...this._config,
+            ...value,
+            controls: nextControls,
+            tiles: nextTiles,
+          };
           fireEvent(this, "config-changed", { config: this._config });
         });
+        this._form.computeLabel = (schema) => {
+          const labels = {
+            entity: "Anchor entity",
+            name: "Title",
+            layout: "Layout",
+            font: "Font",
+            tile_left: "Left tile",
+            tile_right: "Right tile",
+            show_lock: "Show lock control",
+            show_windows: "Show windows control",
+            show_boot: "Show boot control",
+            show_find: "Show find-car control",
+            theme: "Theme",
+            paint: "Paint",
+            angle: "Angle",
+            background: "Background",
+            image: "Custom image URL",
+          };
+          return labels[schema.name] || schema.name;
+        };
         this.append(this._form);
       }
       this._form.hass = this._hass;
+      const tiles = parseTiles(this._config);
+      const controls = parseControls(this._config);
       this._form.data = {
         entity: this._config.entity || "",
         name: this._config.name || "",
@@ -3025,8 +3117,12 @@
             ? "wide"
             : "standard",
         font: this._config.font || "system",
-        controls: parseControls(this._config),
-        tiles: parseTiles(this._config),
+        tile_left: tiles[0] || "temperature",
+        tile_right: tiles[1] || "",
+        show_lock: controls.includes("lock"),
+        show_windows: controls.includes("windows"),
+        show_boot: controls.includes("boot"),
+        show_find: controls.includes("find"),
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -3070,34 +3166,36 @@
           },
         },
         {
-          name: "controls",
+          name: "tile_left",
           selector: {
             select: {
-              multiple: true,
-              options: [
-                { value: "lock", label: "Lock" },
-                { value: "windows", label: "Windows" },
-                { value: "boot", label: "Boot" },
-                { value: "find", label: "Find car" },
-              ],
-              mode: "list",
-            },
-          },
-        },
-        {
-          name: "tiles",
-          selector: {
-            select: {
-              multiple: true,
               options: [
                 { value: "temperature", label: "Temperature" },
                 { value: "charge", label: "Charge" },
                 { value: "location", label: "Location / map" },
               ],
-              mode: "list",
+              mode: "dropdown",
             },
           },
         },
+        {
+          name: "tile_right",
+          selector: {
+            select: {
+              options: [
+                { value: "temperature", label: "Temperature" },
+                { value: "charge", label: "Charge" },
+                { value: "location", label: "Location / map" },
+                { value: "", label: "None" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "show_lock", selector: { boolean: {} } },
+        { name: "show_windows", selector: { boolean: {} } },
+        { name: "show_boot", selector: { boolean: {} } },
+        { name: "show_find", selector: { boolean: {} } },
         {
           name: "theme",
           selector: {

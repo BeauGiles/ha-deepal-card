@@ -117,8 +117,8 @@ entities:
 | Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. Then separate lines for doors/boot and windows (e.g. `Front Left Door Open + 2 more` / `Front Left Window Open + 1 more`) |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
-| Controls | Choose with `controls:` — `lock`, `windows`, `boot`, `find` |
-| Bottom tiles | Choose with `tiles:` — `temperature`, `charge`, `location` (max 2) |
+| Controls | Card editor toggles, or `controls:` — `lock`, `windows`, `boot`, `find` |
+| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — `temperature`, `charge`, `location` (max 2) |
 | Temperature tile | Cabin temp; power ring shows climate running |
 | Charge tile | **Charging:** `11 kW · 1:23 left` + ETA/kW in the ring · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
 | Location tile | Home / Away / zone + map preview; tap opens tracker more-info |
