@@ -21,7 +21,8 @@ Shows state of charge + estimated range up top (tap either for more-info / histo
 ```yaml
 type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
-name: Olive            # optional; defaults to the Home Assistant device name
+show_title: true       # false hides the title completely
+name: Olive            # optional title text; blank uses the HA device name
 layout: wide           # optional; standard = full column stacked, wide = controls beside car
 font: modern           # system | rounded | condensed | modern (or font_family: "…")
 controls:              # optional; up to 4 of the actions below
@@ -29,6 +30,8 @@ controls:              # optional; up to 4 of the actions below
   - windows
   - boot
   - lights
+show_controls_title: true   # “Vehicle control” heading above the buttons
+show_control_labels: false  # short labels under each control button
 tiles:                 # optional bottom tiles (max 2). Use [] for none (car + controls only)
   - temperature
   - location
@@ -38,7 +41,7 @@ paint: cosmic          # Cosmic Yellow cutouts + matching studio wash
 angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 ```
 
-`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. The top-left title uses `name:` if set, otherwise the device name (e.g. Olive).
+`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Olive). Set `show_title: false` to hide it entirely.
 
 When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`), and the status under the car shows **Charging · 9.9 kW** when power is available.
 
@@ -140,7 +143,7 @@ entities:
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
 | Font | `font: system\|rounded\|condensed\|modern` or `font_family:` for a custom stack |
 
-The visual editor groups options into **Layout**, **Bottom tiles**, **Vehicle controls**, and **Appearance** (collapsed by default).
+The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, and **Bottom tiles**.
 
 ## Manual install
 
