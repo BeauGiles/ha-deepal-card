@@ -734,14 +734,21 @@
       cursor: pointer;
     }
 
-    /* Soft energy wash behind the cutout when plugged / charging. */
+    /* Soft energy wash behind the cutout when plugged / charging.
+       --deepal-charge-progress (0–1) grows the glow as SOC nears the limit. */
     .hero-ambient {
+      --deepal-ambient-size: calc(
+        0.55 + (var(--deepal-charge-progress, 0.45) * 0.7)
+      );
+      --deepal-ambient-strength: calc(
+        0.35 + (var(--deepal-charge-progress, 0.45) * 0.65)
+      );
       position: absolute;
       left: 50%;
       top: 52%;
-      width: 78%;
-      height: 62%;
-      transform: translate(-50%, -50%);
+      width: calc(52% + (var(--deepal-charge-progress, 0.45) * 48%));
+      height: calc(42% + (var(--deepal-charge-progress, 0.45) * 42%));
+      transform: translate(-50%, -50%) scale(var(--deepal-ambient-size));
       border-radius: 50%;
       pointer-events: none;
       z-index: 0;
@@ -757,14 +764,18 @@
           color-mix(in srgb, var(--deepal-accent) 28%, transparent) 0%,
           transparent 68%
         );
-      filter: blur(8px);
-      transition: opacity 0.45s ease;
+      filter: blur(calc(6px + (var(--deepal-charge-progress, 0.45) * 10px)));
+      transition:
+        opacity 0.45s ease,
+        width 0.6s ease,
+        height 0.6s ease,
+        filter 0.6s ease;
     }
 
     .hero-ambient::after {
       content: "";
       position: absolute;
-      inset: -18%;
+      inset: calc(-12% - (var(--deepal-charge-progress, 0.45) * 16%));
       border-radius: 50%;
       background: conic-gradient(
         from 180deg,
@@ -780,17 +791,17 @@
     }
 
     :host([data-charge="plugged"]) .hero-ambient {
-      opacity: 0.7;
+      opacity: calc(0.45 + (var(--deepal-charge-progress, 0.45) * 0.4));
       animation: deepal-ambient-pulse 3.6s ease-in-out infinite;
     }
 
     :host([data-charge="charging"]) .hero-ambient {
-      opacity: 0.9;
+      opacity: calc(0.55 + (var(--deepal-charge-progress, 0.45) * 0.45));
       animation: deepal-ambient-pulse 2.2s ease-in-out infinite;
     }
 
     :host([data-charge="charging"]) .hero-ambient::after {
-      opacity: 0.85;
+      opacity: calc(0.45 + (var(--deepal-charge-progress, 0.45) * 0.5));
       animation: deepal-ambient-flow 4.8s linear infinite;
     }
 
@@ -805,34 +816,39 @@
     @keyframes deepal-ambient-pulse {
       0%,
       100% {
-        transform: translate(-50%, -50%) scale(0.92);
-        opacity: 0.42;
+        transform: translate(-50%, -50%)
+          scale(calc(var(--deepal-ambient-size, 1) * 0.94));
+        opacity: calc(var(--deepal-ambient-strength, 0.55) * 0.72);
       }
       50% {
-        transform: translate(-50%, -50%) scale(1.08);
-        opacity: 0.95;
+        transform: translate(-50%, -50%)
+          scale(calc(var(--deepal-ambient-size, 1) * 1.08));
+        opacity: calc(var(--deepal-ambient-strength, 0.55) * 1.15);
       }
     }
 
     @keyframes deepal-ambient-flow {
       0% {
-        transform: rotate(0deg) scale(1);
+        transform: rotate(0deg)
+          scale(calc(0.92 + (var(--deepal-charge-progress, 0.45) * 0.2)));
       }
       50% {
-        transform: rotate(180deg) scale(1.08);
+        transform: rotate(180deg)
+          scale(calc(1.02 + (var(--deepal-charge-progress, 0.45) * 0.22)));
       }
       100% {
-        transform: rotate(360deg) scale(1);
+        transform: rotate(360deg)
+          scale(calc(0.92 + (var(--deepal-charge-progress, 0.45) * 0.2)));
       }
     }
 
     @keyframes deepal-wash-breathe {
       0%,
       100% {
-        opacity: 0.72;
+        opacity: calc(0.55 + (var(--deepal-charge-progress, 0.45) * 0.25));
       }
       50% {
-        opacity: 1;
+        opacity: calc(0.75 + (var(--deepal-charge-progress, 0.45) * 0.25));
       }
     }
 
@@ -847,11 +863,12 @@
 
       :host([data-charge="plugged"]) .hero-ambient,
       :host([data-charge="charging"]) .hero-ambient {
-        opacity: 0.65;
+        opacity: calc(0.4 + (var(--deepal-charge-progress, 0.45) * 0.45));
+        transform: translate(-50%, -50%) scale(var(--deepal-ambient-size, 1));
       }
 
       :host([data-charge="charging"]) .hero-ambient::after {
-        opacity: 0.45;
+        opacity: calc(0.3 + (var(--deepal-charge-progress, 0.45) * 0.35));
       }
     }
 
@@ -1652,6 +1669,17 @@
    * Ring fill stays SOC; center content depends on charge session state.
    * @returns {{ fill: number, text: string, caption: string, icon: string|null, bolt: boolean, compact: boolean }}
    */
+  /** 0–1 how close SOC is to the charge limit (target). */
+  function chargeProgressTowardLimit(soc, limitState) {
+    const limitRaw =
+      limitState && !isUnavailable(limitState)
+        ? Number(limitState.state)
+        : NaN;
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 100;
+    if (!Number.isFinite(soc)) return 0.45;
+    return Math.max(0, Math.min(1, soc / limit));
+  }
+
   function deriveChargeRing({ charging, plugged, soc, remain, power, limit }) {
     const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
     const fill = socPct == null ? 0 : socPct;
@@ -2785,6 +2813,15 @@
       const chargingOn = isOn(charging);
       const chargeMode = chargingOn ? "charging" : plugged ? "plugged" : "idle";
       this.setAttribute("data-charge", chargeMode);
+      const towardLimit = chargeProgressTowardLimit(soc, chargeLimit);
+      if (chargeMode === "idle") {
+        this.style.removeProperty("--deepal-charge-progress");
+      } else {
+        this.style.setProperty(
+          "--deepal-charge-progress",
+          towardLimit.toFixed(3)
+        );
+      }
 
       const title = this._cardTitle();
       if (this._els.cardTitle) {
