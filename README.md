@@ -2,7 +2,7 @@
 
 Lovelace card that mirrors the official Deepal app **home** screen for use with [ha-deepal-cloud](https://github.com/BeauGiles/ha-deepal-cloud).
 
-Shows state of charge + estimated range up top (tap either for more-info / history), a vehicle status line (Locked / Unlocked / open doors, etc.), Cosmic Yellow cutouts, lock / windows / boot / find-car controls, Temperature, and a Charge tile that changes with charging / plugged / unplugged.
+Shows state of charge + estimated range up top (tap either for more-info / history), a vehicle status line (Locked / Unlocked / open doors, etc.), Cosmic Yellow cutouts, vehicle controls, and optional bottom tiles (temperature, charge, location, or action shortcuts).
 
 ## Requirements
 
@@ -24,12 +24,12 @@ entity: sensor.my_car_estimated_range
 name: Olive            # optional; defaults to the Home Assistant device name
 layout: wide           # optional; standard = full column stacked, wide = controls beside car
 font: modern           # system | rounded | condensed | modern (or font_family: "…")
-controls:              # optional; default all four
+controls:              # optional; up to 4 of the actions below
   - lock
   - windows
   - boot
-  - find
-tiles:                 # optional bottom tiles (max 2): temperature | charge | location
+  - lights
+tiles:                 # optional bottom tiles (max 2). Use [] for none (car + controls only)
   - temperature
   - location
 map_path: /dashboard-garage/0   # optional; location tile navigates here on tap
@@ -52,7 +52,7 @@ grid_options:
   columns: full
 ```
 
-**Location tile** uses `device_tracker.*_location` (Home / Away / zone) and embeds a small OpenStreetMap preview when GPS is available. Tap opens tracker more-info by default, or set `map_path: /dashboard-garage/0` (path or full HA URL) to navigate to a dashboard/view instead.
+**Location tile** uses `device_tracker.*_location` (Home / Away / zone) and shows a zoomed OpenStreetMap preview with a pin when GPS is available. Tap opens tracker more-info by default, or set `map_path: /dashboard-garage/0` (path or full HA URL) to navigate to a dashboard/view instead.
 
 ### Paint & image
 
@@ -101,6 +101,7 @@ entities:
   honk_horn: button.my_car_honk_horn
   inside_temp: sensor.my_car_inside_temperature
   climate: climate.my_car_cabin_climate
+  steering_wheel_heating_control: switch.my_car_steering_wheel_heating
   remain_charge_time_hhmm: sensor.my_car_remaining_charge_time_h_mm
   charging_power: sensor.my_car_charging_power
   charge_limit_control: number.my_car_charge_limit
@@ -120,20 +121,26 @@ entities:
 
 | Control | Behaviour |
 | --- | --- |
-| Lock | Tap twice to confirm lock / unlock |
-| Windows | Tap twice to confirm lower / raise |
-| Boot | Tap twice to confirm open / close |
-| Find car | Tap = flash lights; hold ≈ 0.5 s = horn (no confirm) |
+| Lock / doors | Tap twice to confirm lock / unlock |
+| Windows | One button toggles from state: open → raise, closed → lower (confirm) |
+| Boot | One button toggles open / close from boot state (confirm) |
+| Flash lights | Tap to flash (no confirm) |
+| Honk horn | Tap to honk (no confirm) |
+| Climate | Tap to toggle cabin climate on / off |
+| Steering wheel heating | Tap to toggle wheel heat on / off |
 | Hero image | Tap to cycle paint angles when more than one is available |
 | Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
-| Controls | Card editor toggles, or `controls:` — `lock`, `windows`, `boot`, `find` |
-| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — `temperature`, `charge`, `location` (max 2) |
+| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel` (max 4) |
+| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`) or the same actions as controls. Max 2. Use `tiles: []` (or both dropdowns **None**) for car + controls only |
 | Temperature tile | Cabin temp; power ring shows climate running |
 | Charge tile | **Charging:** `11 kW · 1:23 left` + ETA/kW in the ring · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
-| Location tile | Home / Away / zone + map preview; tap opens tracker more-info |
+| Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
+| Action tiles | Same as vehicle controls (state-aware icons / labels) |
 | Font | `font: system\|rounded\|condensed\|modern` or `font_family:` for a custom stack |
+
+The visual editor groups options into **Layout**, **Bottom tiles**, **Vehicle controls**, and **Appearance** (collapsed by default).
 
 ## Manual install
 

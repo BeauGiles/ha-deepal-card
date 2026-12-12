@@ -7,9 +7,11 @@
  *   name: Olive                            # optional title (defaults to HA device name)
  *   layout: standard | wide                # standard = full column; wide = side-by-side controls
  *   font: system | rounded | condensed | modern
- *   controls: [lock, windows, boot, find]  # which control buttons to show
- *   tiles: [temperature, charge]           # bottom tiles: temperature | charge | location
- *   map_path: /dashboard-garage/0          # optional: location tile tap navigates here
+ *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
+ *   tiles: [temperature, charge]             # info: temperature|charge|location
+ *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel
+ *                                            # use [] / both None for car + controls only
+ *   map_path: /dashboard-garage/0            # optional: location tile tap navigates here
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
@@ -31,7 +33,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.13.0"; // charge status detail + real map tile preview
+  const CARD_VERSION = "1.15.0";
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -78,35 +80,78 @@
       font: "Font",
       tile_left: "Left tile",
       tile_right: "Right tile",
-      control_1: "Vehicle control 1",
-      control_2: "Vehicle control 2",
-      control_3: "Vehicle control 3",
-      control_4: "Vehicle control 4",
+      control_1: "Control 1",
+      control_2: "Control 2",
+      control_3: "Control 3",
+      control_4: "Control 4",
       theme: "Theme",
       paint: "Paint (cutout colour)",
       angle: "Camera angle",
       background: "Background",
       image: "Custom image URL (optional)",
-      map_path: "Location tap path (optional)",
+      map_path: "Location tap path (optional dashboard)",
     };
     return labels[schema.name] || schema.name;
   }
-  const DEFAULT_CONTROLS = ["lock", "windows", "boot", "find"];
+  const DEFAULT_CONTROLS = ["lock", "windows", "boot", "lights"];
   const DEFAULT_TILES = ["temperature", "charge"];
-  const CONTROL_KEYS = ["lock", "windows", "boot", "find"];
-  const CONTROL_OPTIONS = [
-    { value: "lock", label: "Lock / unlock" },
-    { value: "windows", label: "Windows (lower / raise)" },
-    { value: "boot", label: "Boot (open / close)" },
-    { value: "find", label: "Find car (flash / hold horn)" },
+  const ACTION_KEYS = [
+    "lock",
+    "windows",
+    "boot",
+    "lights",
+    "horn",
+    "climate",
+    "wheel",
+  ];
+  const CONTROL_KEYS = ACTION_KEYS;
+  const ACTION_OPTIONS = [
+    { value: "lock", label: "Doors lock / unlock" },
+    { value: "windows", label: "Windows up / down" },
+    { value: "boot", label: "Boot open / close" },
+    { value: "lights", label: "Flash lights" },
+    { value: "horn", label: "Honk horn" },
+    { value: "climate", label: "Climate on / off" },
+    { value: "wheel", label: "Steering wheel heating" },
     { value: "", label: "None" },
   ];
-  const TILE_TYPES = ["temperature", "charge", "location"];
+  const CONTROL_OPTIONS = ACTION_OPTIONS;
+  const INFO_TILE_TYPES = ["temperature", "charge", "location"];
+  const TILE_TYPES = [...INFO_TILE_TYPES, ...ACTION_KEYS];
   const TILE_OPTIONS = [
-    { value: "temperature", label: "Temperature (cabin + climate)" },
+    { value: "", label: "None" },
+    { value: "temperature", label: "Temperature (cabin)" },
     { value: "charge", label: "Charge (power, ETA, limit)" },
     { value: "location", label: "Location / map" },
+    { value: "lock", label: "Doors lock / unlock" },
+    { value: "windows", label: "Windows up / down" },
+    { value: "boot", label: "Boot open / close" },
+    { value: "lights", label: "Flash lights" },
+    { value: "horn", label: "Honk horn" },
+    { value: "climate", label: "Climate on / off" },
+    { value: "wheel", label: "Steering wheel heating" },
   ];
+  const ACTION_META = {
+    lock: {
+      title: "Doors",
+      icon: "mdi:lock",
+      iconAlt: "mdi:lock-open-variant",
+    },
+    windows: {
+      title: "Windows",
+      icon: "mdi:window-closed-variant",
+      iconAlt: "mdi:window-open-variant",
+    },
+    boot: {
+      title: "Boot",
+      icon: "mdi:car-back",
+      iconAlt: "mdi:car-back",
+    },
+    lights: { title: "Lights", icon: "mdi:car-parking-lights" },
+    horn: { title: "Horn", icon: "mdi:bullhorn" },
+    climate: { title: "Climate", icon: "mdi:fan", iconAlt: "mdi:fan" },
+    wheel: { title: "Wheel heat", icon: "mdi:steering" },
+  };
   const FONT_PRESETS = {
     system:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
@@ -222,6 +267,11 @@
     { key: "honk_horn", domain: "button", slot: "honkHorn" },
     { key: "inside_temp", domain: "sensor", slot: "insideTemp" },
     { key: "cabin_climate", domain: "climate", slot: "climate" },
+    {
+      key: "steering_wheel_heating_control",
+      domain: "switch",
+      slot: "wheelHeat",
+    },
     { key: "remain_charge_time_hhmm", domain: "sensor", slot: "remainChargeTime" },
     { key: "charging_power", domain: "sensor", slot: "chargePower" },
     { key: "charge_limit_control", domain: "number", slot: "chargeLimit" },
@@ -282,6 +332,10 @@
     inside_temp: "insideTemp",
     climate: "climate",
     cabin_climate: "climate",
+    steering_wheel_heating: "wheelHeat",
+    steering_wheel_heating_control: "wheelHeat",
+    wheel_heat: "wheelHeat",
+    wheel: "wheelHeat",
     remain_charge_time: "remainChargeTime",
     remain_charge_time_hhmm: "remainChargeTime",
     charge_power: "chargePower",
@@ -657,29 +711,69 @@
       grid-template-columns: 1fr;
     }
 
+    .tile.tile-location {
+      padding: 0;
+      overflow: hidden;
+      min-height: 168px;
+      position: relative;
+    }
+
+    .tile.tile-location .tile-title,
+    .tile.tile-location .tile-sub {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      z-index: 3;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+    }
+
+    .tile.tile-location .tile-title {
+      top: 12px;
+    }
+
+    .tile.tile-location .tile-sub {
+      top: 34px;
+      margin-top: 0;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .tile.tile-location .tile-body {
+      position: absolute;
+      inset: 0;
+      padding: 0;
+      align-items: stretch;
+      justify-content: stretch;
+    }
+
     .map-thumb {
       position: relative;
       width: 100%;
-      height: 96px;
-      border-radius: 14px;
+      height: 100%;
       overflow: hidden;
-      background: rgba(0, 0, 0, 0.22);
+      background: rgba(0, 0, 0, 0.28);
     }
 
-    .map-thumb iframe,
-    .map-thumb img {
+    .map-stage {
       position: absolute;
-      inset: 0;
+      inset: -18%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      transform-origin: center center;
+      pointer-events: none;
+      filter: saturate(1.05) contrast(1.04) brightness(0.92);
+    }
+
+    .map-stage img {
       width: 100%;
       height: 100%;
-      border: 0;
+      object-fit: cover;
       display: block;
-      pointer-events: none;
-      filter: saturate(0.95) contrast(1.05);
+      border: 0;
     }
 
-    .map-thumb iframe[hidden],
-    .map-thumb img[hidden] {
+    .map-stage img[hidden] {
       display: none !important;
     }
 
@@ -689,14 +783,14 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--deepal-subtext);
+      color: rgba(255, 255, 255, 0.75);
       background:
         radial-gradient(
           60% 70% at 50% 45%,
-          rgba(255, 255, 255, 0.08),
+          rgba(255, 255, 255, 0.1),
           transparent 70%
         ),
-        rgba(0, 0, 0, 0.18);
+        linear-gradient(160deg, #1b2430, #0f141b 70%);
     }
 
     .map-fallback[hidden] {
@@ -709,18 +803,74 @@
       height: 36px;
     }
 
+    .map-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        linear-gradient(
+          180deg,
+          rgba(8, 10, 14, 0.62) 0%,
+          rgba(8, 10, 14, 0.12) 42%,
+          rgba(8, 10, 14, 0.08) 70%,
+          rgba(8, 10, 14, 0.45) 100%
+        );
+    }
+
+    .map-pin {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      z-index: 2;
+      width: 18px;
+      height: 18px;
+      margin: -18px 0 0 -9px;
+      pointer-events: none;
+    }
+
+    .map-pin::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 16px;
+      height: 16px;
+      margin-left: -8px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      background: #ef4444;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .map-pin::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      width: 6px;
+      height: 6px;
+      margin-left: -3px;
+      border-radius: 50%;
+      background: #fff;
+    }
+
     .map-badge {
       position: absolute;
-      left: 8px;
-      bottom: 8px;
+      left: 12px;
+      bottom: 12px;
       z-index: 2;
-      padding: 3px 8px;
+      padding: 4px 10px;
       border-radius: 999px;
       background: rgba(12, 14, 18, 0.72);
       color: #fff;
       font-size: 11px;
       font-weight: 600;
       letter-spacing: 0.01em;
+    }
+
+    .tiles[hidden] {
+      display: none !important;
     }
 
     .card-title {
@@ -1134,8 +1284,9 @@
     }
 
     .btn-row {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: space-evenly;
       gap: 10px;
     }
 
@@ -1144,7 +1295,8 @@
       border: 1px solid var(--deepal-border);
       background: var(--deepal-btn-bg);
       border-radius: 999px;
-      width: 100%;
+      flex: 1 1 0;
+      max-width: 72px;
       aspect-ratio: 1;
       display: flex;
       align-items: center;
@@ -1155,6 +1307,34 @@
       color: var(--deepal-text);
       padding: 0;
       position: relative;
+    }
+
+    .ctrl-btn.on {
+      border-color: color-mix(in srgb, var(--deepal-battery) 55%, var(--deepal-border));
+      background: color-mix(in srgb, var(--deepal-battery) 18%, var(--deepal-btn-bg));
+    }
+
+    .action-glyph {
+      width: 72px;
+      height: 72px;
+      border-radius: 999px;
+      border: 1px solid var(--deepal-border);
+      background: var(--deepal-btn-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: auto;
+    }
+
+    .action-glyph.on {
+      border-color: color-mix(in srgb, var(--deepal-battery) 55%, var(--deepal-border));
+      background: color-mix(in srgb, var(--deepal-battery) 18%, var(--deepal-btn-bg));
+    }
+
+    .action-glyph ha-icon {
+      --mdc-icon-size: 32px;
+      width: 32px;
+      height: 32px;
     }
 
     .ctrl-btn:hover {
@@ -1898,6 +2078,29 @@
     return "Climate";
   }
 
+  function aliasActionKey(key) {
+    if (
+      key === "find" ||
+      key === "flash" ||
+      key === "flash_lights" ||
+      key === "parking_lights"
+    ) {
+      return "lights";
+    }
+    if (key === "doors" || key === "door_lock") return "lock";
+    if (key === "trunk") return "boot";
+    if (key === "honk" || key === "honk_horn") return "horn";
+    if (
+      key === "wheel_heat" ||
+      key === "steering" ||
+      key === "steering_wheel" ||
+      key === "steering_wheel_heating"
+    ) {
+      return "wheel";
+    }
+    return key;
+  }
+
   function parseControls(config) {
     const raw = config && config.controls;
     if (!Array.isArray(raw)) return [...DEFAULT_CONTROLS];
@@ -1907,14 +2110,7 @@
         .trim()
         .toLowerCase()
         .replace(/\s+/g, "_");
-      const aliased =
-        key === "horn" || key === "flash" || key === "lights"
-          ? "find"
-          : key === "doors"
-            ? "lock"
-            : key === "trunk"
-              ? "boot"
-              : key;
+      const aliased = aliasActionKey(key);
       if (CONTROL_KEYS.includes(aliased) && !out.includes(aliased)) {
         out.push(aliased);
       }
@@ -1940,13 +2136,13 @@
         .toLowerCase()
         .replace(/\s+/g, "_");
       const aliased =
-        key === "temp" || key === "climate"
+        key === "temp" || key === "cabin" || key === "cabin_temp"
           ? "temperature"
           : key === "battery" || key === "charging"
             ? "charge"
             : key === "map" || key === "gps" || key === "tracker"
               ? "location"
-              : key;
+              : aliasActionKey(key);
       if (TILE_TYPES.includes(aliased) && !out.includes(aliased)) {
         out.push(aliased);
       }
@@ -1984,33 +2180,47 @@
     return { lat, lon };
   }
 
-  function osmEmbedUrl(coords) {
-    if (!coords) return null;
-    const { lat, lon } = coords;
-    const d = 0.012;
-    const bbox = [
-      (lon - d).toFixed(6),
-      (lat - d * 0.7).toFixed(6),
-      (lon + d).toFixed(6),
-      (lat + d * 0.7).toFixed(6),
-    ].join("%2C");
-    return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lon.toFixed(6)}`;
-  }
-
-  /** Fallback single-tile preview if the OSM embed is blocked. */
-  function osmTileUrl(coords, zoom = 15) {
+  /** Neighbourhood slippy-map tiles centered on the vehicle (no iframe chrome). */
+  function osmTileGrid(coords, zoom = 16) {
     if (!coords) return null;
     const { lat, lon } = coords;
     const n = 2 ** zoom;
-    const x = Math.floor(((lon + 180) / 360) * n);
+    const x = ((lon + 180) / 360) * n;
     const latRad = (lat * Math.PI) / 180;
-    const y = Math.floor(
-      ((1 -
-        Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) /
+    const y =
+      ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) /
         2) *
-        n
-    );
-    return `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+      n;
+    const tileX = Math.floor(x);
+    const tileY = Math.floor(y);
+    const fracX = x - tileX;
+    const fracY = y - tileY;
+    // Prefer the 2×2 quadrant that keeps the pin toward the visual centre.
+    const ox = fracX > 0.5 ? 0 : -1;
+    const oy = fracY > 0.5 ? 0 : -1;
+    const urls = [];
+    for (let row = 0; row < 2; row += 1) {
+      for (let col = 0; col < 2; col += 1) {
+        const tx = tileX + ox + col;
+        const ty = tileY + oy + row;
+        if (tx < 0 || ty < 0 || tx >= n || ty >= n) {
+          urls.push("");
+          continue;
+        }
+        urls.push(`https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`);
+      }
+    }
+    // Stage is oversized; shift so the GPS point sits under the pin.
+    const originX = tileX + ox;
+    const originY = tileY + oy;
+    const shiftX = ((x - originX) / 2 - 0.5) * 100;
+    const shiftY = ((y - originY) / 2 - 0.5) * 100;
+    return {
+      zoom,
+      urls,
+      transform: `translate(${(-shiftX).toFixed(2)}%, ${(-shiftY).toFixed(2)}%)`,
+      signature: `${zoom}:${urls.join("|")}`,
+    };
   }
 
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
@@ -2294,38 +2504,63 @@
       if (type === "location") {
         body.innerHTML = `
           <div class="map-thumb">
-            <iframe title="Map preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
-            <img alt="Map" hidden />
+            <div class="map-stage">
+              <img alt="" hidden />
+              <img alt="" hidden />
+              <img alt="" hidden />
+              <img alt="" hidden />
+            </div>
+            <div class="map-scrim"></div>
+            <div class="map-pin" hidden></div>
             <div class="map-fallback">
               <ha-icon icon="mdi:map-marker"></ha-icon>
             </div>
             <div class="map-badge">—</div>
           </div>`;
-        const frame = body.querySelector("iframe");
-        const img = body.querySelector("img");
+        const stage = body.querySelector(".map-stage");
+        const imgs = [...body.querySelectorAll(".map-stage img")];
         const fallback = body.querySelector(".map-fallback");
-        frame.addEventListener("load", () => {
-          if (!frame.getAttribute("src")) return;
-          frame.hidden = false;
-          img.hidden = true;
-          if (fallback) fallback.hidden = true;
-        });
-        img.addEventListener("load", () => {
-          if (!frame.hidden) return;
-          img.hidden = false;
-          if (fallback) fallback.hidden = true;
-        });
-        img.addEventListener("error", () => {
-          img.hidden = true;
-          if (frame.hidden && fallback) fallback.hidden = false;
+        const pin = body.querySelector(".map-pin");
+        let loaded = 0;
+        const markLoaded = () => {
+          loaded += 1;
+          if (loaded > 0 && fallback) fallback.hidden = true;
+          if (pin) pin.hidden = false;
+        };
+        imgs.forEach((img) => {
+          img.addEventListener("load", () => {
+            if (!img.getAttribute("src")) return;
+            img.hidden = false;
+            markLoaded();
+          });
+          img.addEventListener("error", () => {
+            img.hidden = true;
+          });
         });
         this._tileEls.location = {
-          mapFrame: frame,
-          mapImg: img,
+          mapStage: stage,
+          mapImgs: imgs,
           mapFallback: fallback,
+          mapPin: pin,
           mapBadge: body.querySelector(".map-badge"),
+          _loaded: () => loaded,
+          _resetLoaded: () => {
+            loaded = 0;
+          },
         };
         return this._tileEls.location;
+      }
+      if (ACTION_KEYS.includes(type)) {
+        const meta = ACTION_META[type] || { title: type, icon: "mdi:car" };
+        body.innerHTML = `
+          <div class="action-glyph">
+            <ha-icon icon="${meta.icon}"></ha-icon>
+          </div>`;
+        this._tileEls[type] = {
+          glyph: body.querySelector(".action-glyph"),
+          icon: body.querySelector("ha-icon"),
+        };
+        return this._tileEls[type];
       }
       return null;
     }
@@ -2334,6 +2569,7 @@
       const types = parseTiles(this._config);
       this._tileTypes = types;
       if (this._els.tilesRow) {
+        this._els.tilesRow.hidden = types.length === 0;
         this._els.tilesRow.classList.toggle("single", types.length === 1);
       }
       const slots = [this._els.tile0, this._els.tile1];
@@ -2342,23 +2578,28 @@
         const type = types[index];
         if (!type) {
           tileEl.hidden = true;
+          tileEl.classList.remove("tile-location");
           return;
         }
         tileEl.hidden = false;
+        tileEl.classList.toggle("tile-location", type === "location");
         this._ensureTileBody(tileEl, type);
       });
     }
 
+    _controlButton(key) {
+      return this._els[`ctrl_${key}`] || null;
+    }
+
+    _controlIcon(key) {
+      const btn = this._controlButton(key);
+      return btn ? btn.querySelector("ha-icon") : null;
+    }
+
     _applyControlVisibility() {
       const shown = parseControls(this._config);
-      const map = {
-        lock: this._els.lockBtn,
-        windows: this._els.windowsBtn,
-        boot: this._els.bootBtn,
-        find: this._els.findBtn,
-      };
       for (const key of CONTROL_KEYS) {
-        const btn = map[key];
+        const btn = this._controlButton(key);
         if (btn) btn.hidden = !shown.includes(key);
       }
     }
@@ -2432,14 +2673,23 @@
                 <button class="ctrl-btn" data-action="lock" disabled title="Lock / unlock">
                   <ha-icon icon="mdi:lock"></ha-icon>
                 </button>
-                <button class="ctrl-btn" data-action="windows" disabled title="Windows">
-                  <ha-icon icon="mdi:car-door"></ha-icon>
+                <button class="ctrl-btn" data-action="windows" disabled title="Windows up / down">
+                  <ha-icon icon="mdi:window-closed-variant"></ha-icon>
                 </button>
-                <button class="ctrl-btn" data-action="boot" disabled title="Boot">
+                <button class="ctrl-btn" data-action="boot" disabled title="Boot open / close">
                   <ha-icon icon="mdi:car-back"></ha-icon>
                 </button>
-                <button class="ctrl-btn" data-action="find" disabled title="Flash lights (hold for horn)">
+                <button class="ctrl-btn" data-action="lights" disabled title="Flash lights">
                   <ha-icon icon="mdi:car-parking-lights"></ha-icon>
+                </button>
+                <button class="ctrl-btn" data-action="horn" disabled title="Honk horn" hidden>
+                  <ha-icon icon="mdi:bullhorn"></ha-icon>
+                </button>
+                <button class="ctrl-btn" data-action="climate" disabled title="Climate on / off" hidden>
+                  <ha-icon icon="mdi:fan"></ha-icon>
+                </button>
+                <button class="ctrl-btn" data-action="wheel" disabled title="Steering wheel heating" hidden>
+                  <ha-icon icon="mdi:steering"></ha-icon>
                 </button>
               </div>
             </div>
@@ -2484,16 +2734,26 @@
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
         alertTire: root.querySelector('[data-alert="tire"]'),
-        lockBtn: root.querySelector('[data-action="lock"]'),
-        lockIcon: root.querySelector('[data-action="lock"] ha-icon'),
-        windowsBtn: root.querySelector('[data-action="windows"]'),
-        bootBtn: root.querySelector('[data-action="boot"]'),
-        findBtn: root.querySelector('[data-action="find"]'),
+        ctrl_lock: root.querySelector('[data-action="lock"]'),
+        ctrl_windows: root.querySelector('[data-action="windows"]'),
+        ctrl_boot: root.querySelector('[data-action="boot"]'),
+        ctrl_lights: root.querySelector('[data-action="lights"]'),
+        ctrl_horn: root.querySelector('[data-action="horn"]'),
+        ctrl_climate: root.querySelector('[data-action="climate"]'),
+        ctrl_wheel: root.querySelector('[data-action="wheel"]'),
         tilesRow: root.querySelector(".tiles"),
         tile0: root.querySelector('[data-tile="0"]'),
         tile1: root.querySelector('[data-tile="1"]'),
         toast: root.querySelector(".toast"),
       };
+      // Back-compat aliases used by older helper paths during this refactor.
+      this._els.lockBtn = this._els.ctrl_lock;
+      this._els.lockIcon = this._els.ctrl_lock
+        ? this._els.ctrl_lock.querySelector("ha-icon")
+        : null;
+      this._els.windowsBtn = this._els.ctrl_windows;
+      this._els.bootBtn = this._els.ctrl_boot;
+      this._els.findBtn = this._els.ctrl_lights;
       this._tileTypes = [...DEFAULT_TILES];
       this._tileEls = {};
 
@@ -2671,9 +2931,10 @@
       clearTimeout(this._armTimer);
       this._armed = null;
       this._armTimer = null;
-      if (this._els.lockBtn) this._els.lockBtn.classList.remove("armed");
-      if (this._els.windowsBtn) this._els.windowsBtn.classList.remove("armed");
-      if (this._els.bootBtn) this._els.bootBtn.classList.remove("armed");
+      for (const key of CONTROL_KEYS) {
+        const btn = this._controlButton(key);
+        if (btn) btn.classList.remove("armed");
+      }
     }
 
     /** First tap arms; second tap within CONFIRM_MS returns true. */
@@ -2688,17 +2949,28 @@
         ms: CONFIRM_MS,
         confirm: true,
       });
-      const btn =
-        key === "lock"
-          ? this._els.lockBtn
-          : key === "windows"
-            ? this._els.windowsBtn
-            : key === "boot"
-              ? this._els.bootBtn
-              : null;
+      const btn = this._controlButton(key);
       if (btn) btn.classList.add("armed");
       this._armTimer = setTimeout(() => this._disarm(), CONFIRM_MS);
       return false;
+    }
+
+    _runAction(key) {
+      if (key === "lock") return this._toggleLock();
+      if (key === "windows") return this._toggleWindows();
+      if (key === "boot") return this._toggleBoot();
+      if (key === "lights") {
+        return this._pressButton(
+          this._entities.flashLights,
+          "Flashing lights."
+        );
+      }
+      if (key === "horn") {
+        return this._pressButton(this._entities.honkHorn, "Horn requested.");
+      }
+      if (key === "climate") return this._toggleClimate();
+      if (key === "wheel") return this._toggleWheel();
+      return null;
     }
 
     _scheduleOpenWarnRefresh(states) {
@@ -2763,16 +3035,26 @@
       }
     }
 
-    async _toggleWindows() {
+    _windowsAreOpen() {
       const anyOpen = stateObj(this._hass, this._entities.anyWindow);
-      const open = anyOpen && anyOpen.state === "on";
+      if (isOn(anyOpen)) return true;
+      return ["winFl", "winFr", "winRl", "winRr"].some((slot) =>
+        isOn(stateObj(this._hass, this._entities[slot]))
+      );
+    }
+
+    async _toggleWindows() {
+      const open = this._windowsAreOpen();
       const entityId = open
         ? this._entities.windowsRaise
         : this._entities.windowsLower;
       if (!entityId) return;
       const label = open ? "Raise windows" : "Lower windows";
       if (!this._confirm("windows", label)) return;
-      await this._pressButton(entityId, open ? "Raising windows." : "Lowering windows.");
+      await this._pressButton(
+        entityId,
+        open ? "Raising windows." : "Lowering windows."
+      );
     }
 
     async _toggleBoot() {
@@ -2783,6 +3065,60 @@
       const label = open ? "Close boot" : "Open boot";
       if (!this._confirm("boot", label)) return;
       await this._pressButton(entityId, open ? "Closing boot." : "Opening boot.");
+    }
+
+    async _toggleClimate() {
+      const entityId = this._entities.climate;
+      const state = stateObj(this._hass, entityId);
+      if (!entityId || !state || isUnavailable(state) || this._busy) return;
+      const on = !["off", "unavailable", "unknown"].includes(state.state);
+      const label = on ? "Stop climate" : "Start climate";
+      if (!this._confirm("climate", label)) return;
+      this._busy = entityId;
+      this._update();
+      try {
+        let mode = "off";
+        if (!on) {
+          const modes = state.attributes.hvac_modes || [];
+          mode = modes.includes("heat_cool")
+            ? "heat_cool"
+            : modes.includes("auto")
+              ? "auto"
+              : modes.find((item) => item && item !== "off") || "heat_cool";
+        }
+        await this._callService("climate", "set_hvac_mode", {
+          entity_id: entityId,
+          hvac_mode: mode,
+        });
+        this._showToast(on ? "Climate off." : "Climate on.");
+      } catch (err) {
+        this._showToast(err?.message || "Climate command failed");
+      } finally {
+        this._busy = null;
+        this._update();
+      }
+    }
+
+    async _toggleWheel() {
+      const entityId = this._entities.wheelHeat;
+      const state = stateObj(this._hass, entityId);
+      if (!entityId || !state || isUnavailable(state) || this._busy) return;
+      const on = state.state === "on";
+      const label = on ? "Turn off wheel heat" : "Turn on wheel heat";
+      if (!this._confirm("wheel", label)) return;
+      this._busy = entityId;
+      this._update();
+      try {
+        await this._callService("switch", on ? "turn_off" : "turn_on", {
+          entity_id: entityId,
+        });
+        this._showToast(on ? "Wheel heat off." : "Wheel heat on.");
+      } catch (err) {
+        this._showToast(err?.message || "Wheel heat command failed");
+      } finally {
+        this._busy = null;
+        this._update();
+      }
     }
 
     _cycleHeroAngle() {
@@ -2796,6 +3132,10 @@
     }
 
     _tileMoreInfo(type) {
+      if (ACTION_KEYS.includes(type)) {
+        this._runAction(type);
+        return;
+      }
       if (type === "temperature") {
         this._moreInfo(this._entities.climate || this._entities.insideTemp);
         return;
@@ -2827,10 +3167,6 @@
       if (this._handlersBound) return;
       const {
         hero,
-        lockBtn,
-        windowsBtn,
-        bootBtn,
-        findBtn,
         tile0,
         tile1,
         alertDoor,
@@ -2840,31 +3176,9 @@
       } = this._els;
 
       if (hero) hero.onclick = () => this._cycleHeroAngle();
-      if (lockBtn) lockBtn.onclick = () => this._toggleLock();
-      if (windowsBtn) windowsBtn.onclick = () => this._toggleWindows();
-      if (bootBtn) bootBtn.onclick = () => this._toggleBoot();
-
-      if (findBtn) {
-        findBtn.onpointerdown = () => {
-          this._holdFired = false;
-          clearTimeout(this._holdTimer);
-          this._holdTimer = setTimeout(async () => {
-            this._holdFired = true;
-            await this._pressButton(this._entities.honkHorn, "Horn requested.");
-          }, 550);
-        };
-        const cancelHold = () => clearTimeout(this._holdTimer);
-        findBtn.onpointerup = async (ev) => {
-          cancelHold();
-          if (this._holdFired) return;
-          ev.preventDefault();
-          await this._pressButton(
-            this._entities.flashLights,
-            "Flashing lights successful."
-          );
-        };
-        findBtn.onpointerleave = cancelHold;
-        findBtn.onpointercancel = cancelHold;
+      for (const key of CONTROL_KEYS) {
+        const btn = this._controlButton(key);
+        if (btn) btn.onclick = () => this._runAction(key);
       }
 
       if (alertDoor) {
@@ -3148,45 +3462,87 @@
 
       this._setHeroImage(img || null);
 
-      setDisabled(this._els.lockBtn, !this._entities.lock);
-      setIcon(this._els.lockIcon, locked ? "mdi:lock" : "mdi:lock-open-variant");
-      setBusy(this._els.lockBtn, this._busy === this._entities.lock);
-      if (this._els.lockBtn) {
-        this._els.lockBtn.classList.toggle(
-          "attention",
-          !!(lock && lock.state === "unlocked")
-        );
+      const windowsOpen = this._windowsAreOpen();
+      const bootOpen = isOn(boot);
+      const wheelState = stateObj(this._hass, this._entities.wheelHeat);
+      const wheelOn = !!(wheelState && wheelState.state === "on");
+
+      const actionState = {
+        lock: {
+          disabled: !this._entities.lock,
+          busy: this._busy === this._entities.lock,
+          on: !locked && !!lock,
+          attention: !!(lock && lock.state === "unlocked"),
+          icon: locked ? "mdi:lock" : "mdi:lock-open-variant",
+          label: locked ? "Locked" : "Unlocked",
+        },
+        windows: {
+          disabled: !(
+            this._entities.windowsLower || this._entities.windowsRaise
+          ),
+          busy:
+            this._busy === this._entities.windowsLower ||
+            this._busy === this._entities.windowsRaise,
+          on: windowsOpen,
+          icon: windowsOpen
+            ? "mdi:window-open-variant"
+            : "mdi:window-closed-variant",
+          label: windowsOpen ? "Open" : "Closed",
+        },
+        boot: {
+          disabled: !(this._entities.bootOpen || this._entities.bootClose),
+          busy:
+            this._busy === this._entities.bootOpen ||
+            this._busy === this._entities.bootClose,
+          on: bootOpen,
+          icon: "mdi:car-back",
+          label: bootOpen ? "Open" : "Closed",
+        },
+        lights: {
+          disabled: !this._entities.flashLights,
+          busy: this._busy === this._entities.flashLights,
+          on: false,
+          icon: "mdi:car-parking-lights",
+          label: "Flash",
+        },
+        horn: {
+          disabled: !this._entities.honkHorn,
+          busy: this._busy === this._entities.honkHorn,
+          on: false,
+          icon: "mdi:bullhorn",
+          label: "Honk",
+        },
+        climate: {
+          disabled: !this._entities.climate,
+          busy: this._busy === this._entities.climate,
+          on: climateOn,
+          icon: "mdi:fan",
+          label: climateOn ? "On" : "Off",
+        },
+        wheel: {
+          disabled: !this._entities.wheelHeat,
+          busy: this._busy === this._entities.wheelHeat,
+          on: wheelOn,
+          icon: "mdi:steering",
+          label: wheelOn ? "On" : "Off",
+        },
+      };
+      this._actionState = actionState;
+
+      for (const key of CONTROL_KEYS) {
+        const btn = this._controlButton(key);
+        const icon = this._controlIcon(key);
+        const st = actionState[key];
+        if (!btn || !st) continue;
+        setDisabled(btn, st.disabled);
+        setBusy(btn, st.busy);
+        btn.classList.toggle("on", !!st.on);
+        btn.classList.toggle("attention", !!st.attention);
+        if (icon && st.icon) setIcon(icon, st.icon);
+        if (ACTION_META[key]) {
+          btn.title = `${ACTION_META[key].title}: ${st.label}`;
+        }
       }
-
-      setDisabled(
-        this._els.windowsBtn,
-        !(this._entities.windowsLower || this._entities.windowsRaise)
-      );
-      setBusy(
-        this._els.windowsBtn,
-        this._busy === this._entities.windowsLower ||
-          this._busy === this._entities.windowsRaise
-      );
-
-      setDisabled(
-        this._els.bootBtn,
-        !(this._entities.bootOpen || this._entities.bootClose)
-      );
-      setBusy(
-        this._els.bootBtn,
-        this._busy === this._entities.bootOpen ||
-          this._busy === this._entities.bootClose
-      );
-
-      setDisabled(
-        this._els.findBtn,
-        !(this._entities.flashLights || this._entities.honkHorn)
-      );
-      setBusy(
-        this._els.findBtn,
-        this._busy === this._entities.flashLights ||
-          this._busy === this._entities.honkHorn
-      );
 
       this._applyControlVisibility();
       this._renderTileShells();
@@ -3264,55 +3620,80 @@
           return;
         }
 
+        if (ACTION_KEYS.includes(type)) {
+          const meta = ACTION_META[type] || { title: type, icon: "mdi:car" };
+          const st = (this._actionState && this._actionState[type]) || {
+            label: "—",
+            icon: meta.icon,
+            on: false,
+          };
+          setText(title, meta.title);
+          setText(sub, st.label || "—");
+          if (!bodyEls) return;
+          if (bodyEls.icon && st.icon) setIcon(bodyEls.icon, st.icon);
+          if (bodyEls.glyph) bodyEls.glyph.classList.toggle("on", !!st.on);
+          return;
+        }
+
         if (type === "location") {
           const label = formatLocationLabel(location);
+          const path =
+            (this._config &&
+              (this._config.map_path ||
+                this._config.location_path ||
+                this._config.map_url)) ||
+            "";
           setText(title, "Location");
-          setText(sub, label);
+          setText(sub, path ? `${label} · Open map` : `${label} · Tap for map`);
           if (!bodyEls) return;
           if (bodyEls.mapBadge) setText(bodyEls.mapBadge, label);
           const coords = locationCoords(location);
-          const embedUrl = osmEmbedUrl(coords);
-          const tileUrl = osmTileUrl(coords);
-          if (embedUrl && bodyEls.mapFrame) {
-            if (bodyEls.mapFrame.dataset.src !== embedUrl) {
-              bodyEls.mapFrame.dataset.src = embedUrl;
-              bodyEls.mapFrame.hidden = true;
-              if (bodyEls.mapImg) {
-                bodyEls.mapImg.hidden = true;
-                bodyEls.mapImg.removeAttribute("src");
-                delete bodyEls.mapImg.dataset.src;
+          const grid = osmTileGrid(coords);
+          if (grid && bodyEls.mapImgs && bodyEls.mapImgs.length) {
+            if (bodyEls.mapStage) {
+              bodyEls.mapStage.style.transform = grid.transform;
+            }
+            if (bodyEls.mapStage?.dataset.sig !== grid.signature) {
+              if (bodyEls.mapStage) bodyEls.mapStage.dataset.sig = grid.signature;
+              if (typeof bodyEls._resetLoaded === "function") {
+                bodyEls._resetLoaded();
               }
               if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
-              bodyEls.mapFrame.src = embedUrl;
-              // Tile fallback if the embed stays blank (blocked / slow).
-              if (tileUrl && bodyEls.mapImg) {
-                window.setTimeout(() => {
-                  if (!bodyEls.mapFrame || !bodyEls.mapFrame.hidden) return;
-                  if (bodyEls.mapImg.dataset.src === tileUrl) return;
-                  bodyEls.mapImg.dataset.src = tileUrl;
-                  bodyEls.mapImg.src = tileUrl;
-                }, 1200);
-              }
+              if (bodyEls.mapPin) bodyEls.mapPin.hidden = true;
+              bodyEls.mapImgs.forEach((img, index) => {
+                const url = grid.urls[index] || "";
+                if (!url) {
+                  img.hidden = true;
+                  img.removeAttribute("src");
+                  delete img.dataset.src;
+                  return;
+                }
+                if (img.dataset.src === url) {
+                  if (!img.hidden) {
+                    if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = true;
+                    if (bodyEls.mapPin) bodyEls.mapPin.hidden = false;
+                  }
+                  return;
+                }
+                img.hidden = true;
+                img.dataset.src = url;
+                img.src = url;
+              });
             }
           } else {
-            if (bodyEls.mapFrame) {
-              bodyEls.mapFrame.removeAttribute("src");
-              delete bodyEls.mapFrame.dataset.src;
-              bodyEls.mapFrame.hidden = true;
+            if (bodyEls.mapStage) {
+              delete bodyEls.mapStage.dataset.sig;
+              bodyEls.mapStage.style.transform = "";
             }
-            if (tileUrl && bodyEls.mapImg) {
-              if (bodyEls.mapImg.dataset.src !== tileUrl) {
-                bodyEls.mapImg.dataset.src = tileUrl;
-                bodyEls.mapImg.hidden = true;
-                if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
-                bodyEls.mapImg.src = tileUrl;
-              }
-            } else if (bodyEls.mapImg) {
-              bodyEls.mapImg.removeAttribute("src");
-              delete bodyEls.mapImg.dataset.src;
-              bodyEls.mapImg.hidden = true;
-              if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+            if (bodyEls.mapImgs) {
+              bodyEls.mapImgs.forEach((img) => {
+                img.hidden = true;
+                img.removeAttribute("src");
+                delete img.dataset.src;
+              });
             }
+            if (bodyEls.mapPin) bodyEls.mapPin.hidden = true;
+            if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
           }
         }
       });
@@ -3375,51 +3756,85 @@
                 <option value="rounded">Rounded</option>
                 <option value="condensed">Condensed</option>
               </select>
-              <label style="display:block;margin-bottom:6px;">Left tile</label>
-              <select id="tile_left" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="temperature">Temperature (cabin + climate)</option>
-                <option value="charge">Charge (power, ETA, limit)</option>
-                <option value="location">Location / map</option>
-              </select>
-              <label style="display:block;margin-bottom:6px;">Right tile</label>
-              <select id="tile_right" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="temperature">Temperature (cabin + climate)</option>
-                <option value="charge">Charge (power, ETA, limit)</option>
-                <option value="location">Location / map</option>
-                <option value="">None</option>
-              </select>
-              <label style="display:block;margin-bottom:6px;">Vehicle control 1</label>
-              <select id="control_1" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="lock">Lock / unlock</option>
-                <option value="windows">Windows (lower / raise)</option>
-                <option value="boot">Boot (open / close)</option>
-                <option value="find">Find car (flash / hold horn)</option>
-                <option value="">None</option>
-              </select>
-              <label style="display:block;margin-bottom:6px;">Vehicle control 2</label>
-              <select id="control_2" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="lock">Lock / unlock</option>
-                <option value="windows">Windows (lower / raise)</option>
-                <option value="boot">Boot (open / close)</option>
-                <option value="find">Find car (flash / hold horn)</option>
-                <option value="">None</option>
-              </select>
-              <label style="display:block;margin-bottom:6px;">Vehicle control 3</label>
-              <select id="control_3" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="lock">Lock / unlock</option>
-                <option value="windows">Windows (lower / raise)</option>
-                <option value="boot">Boot (open / close)</option>
-                <option value="find">Find car (flash / hold horn)</option>
-                <option value="">None</option>
-              </select>
-              <label style="display:block;margin-bottom:6px;">Vehicle control 4</label>
-              <select id="control_4" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="lock">Lock / unlock</option>
-                <option value="windows">Windows (lower / raise)</option>
-                <option value="boot">Boot (open / close)</option>
-                <option value="find">Find car (flash / hold horn)</option>
-                <option value="">None</option>
-              </select>
+              <fieldset style="border:1px solid rgba(127,127,127,0.35);border-radius:8px;padding:10px 12px;margin:0 0 14px;">
+                <legend style="padding:0 4px;">Bottom tiles</legend>
+                <p style="margin:0 0 8px;opacity:0.75;font-size:12px;">Set both to None for car + controls only.</p>
+                <label style="display:block;margin-bottom:6px;">Left tile</label>
+                <select id="tile_left" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="">None</option>
+                  <option value="temperature">Temperature (cabin)</option>
+                  <option value="charge">Charge (power, ETA, limit)</option>
+                  <option value="location">Location / map</option>
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                </select>
+                <label style="display:block;margin-bottom:6px;">Right tile</label>
+                <select id="tile_right" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="">None</option>
+                  <option value="temperature">Temperature (cabin)</option>
+                  <option value="charge">Charge (power, ETA, limit)</option>
+                  <option value="location">Location / map</option>
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                </select>
+              </fieldset>
+              <fieldset style="border:1px solid rgba(127,127,127,0.35);border-radius:8px;padding:10px 12px;margin:0 0 14px;">
+                <legend style="padding:0 4px;">Vehicle controls</legend>
+                <label style="display:block;margin-bottom:6px;">Vehicle control 1</label>
+                <select id="control_1" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                  <option value="">None</option>
+                </select>
+                <label style="display:block;margin-bottom:6px;">Vehicle control 2</label>
+                <select id="control_2" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                  <option value="">None</option>
+                </select>
+                <label style="display:block;margin-bottom:6px;">Vehicle control 3</label>
+                <select id="control_3" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                  <option value="">None</option>
+                </select>
+                <label style="display:block;margin-bottom:6px;">Vehicle control 4</label>
+                <select id="control_4" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                  <option value="">None</option>
+                </select>
+              </fieldset>
               <label style="display:block;margin-bottom:6px;">Theme</label>
               <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (match Home Assistant)</option>
@@ -3483,12 +3898,18 @@
           const mapPath = this.querySelector("#map_path");
           const tiles = parseTiles(this._config);
           const slots = controlsToSlots(parseControls(this._config));
+          const configuredTiles = Array.isArray(this._config.tiles)
+            ? this._config.tiles
+            : null;
           layout.value =
             this._config.layout === "wide" || this._config.wide
               ? "wide"
               : "standard";
           font.value = this._config.font || "system";
-          tileLeft.value = tiles[0] || "temperature";
+          tileLeft.value =
+            configuredTiles && configuredTiles.length === 0
+              ? ""
+              : tiles[0] || "";
           tileRight.value = tiles[1] || "";
           control1.value = slots[0] || "";
           control2.value = slots[1] || "";
@@ -3571,6 +3992,12 @@
           delete value.show_windows;
           delete value.show_boot;
           delete value.show_find;
+          delete value.section_layout;
+          delete value.section_tiles;
+          delete value.section_controls;
+          delete value.section_appearance;
+          delete value.tiles_grid;
+          delete value.controls_grid;
           this._config = withFullGridOptions({
             ...this._config,
             ...value,
@@ -3586,6 +4013,9 @@
       this._form.computeLabel = editorLabel;
       const tiles = parseTiles(this._config);
       const slots = controlsToSlots(parseControls(this._config));
+      const configuredTiles = Array.isArray(this._config.tiles)
+        ? this._config.tiles
+        : null;
       this._form.data = {
         entity: this._config.entity || "",
         name: this._config.name || "",
@@ -3594,7 +4024,10 @@
             ? "wide"
             : "standard",
         font: this._config.font || "system",
-        tile_left: tiles[0] || "temperature",
+        tile_left:
+          configuredTiles && configuredTiles.length === 0
+            ? ""
+            : tiles[0] || "",
         tile_right: tiles[1] || "",
         control_1: slots[0] || "",
         control_2: slots[1] || "",
@@ -3622,153 +4055,201 @@
           selector: { text: {} },
         },
         {
-          name: "layout",
-          selector: {
-            select: {
-              options: [
+          type: "expandable",
+          name: "section_layout",
+          title: "Layout",
+          icon: "mdi:view-dashboard-outline",
+          expanded: true,
+          schema: [
+            {
+              name: "layout",
+              selector: {
+                select: {
+                  options: [
+                    {
+                      value: "standard",
+                      label: "Standard (full column, stacked)",
+                    },
+                    {
+                      value: "wide",
+                      label: "Wide (controls beside the car)",
+                    },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "font",
+              selector: {
+                select: {
+                  options: [
+                    { value: "system", label: "System" },
+                    { value: "modern", label: "Modern" },
+                    { value: "rounded", label: "Rounded" },
+                    { value: "condensed", label: "Condensed" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+          ],
+        },
+        {
+          type: "expandable",
+          name: "section_tiles",
+          title: "Bottom tiles",
+          icon: "mdi:view-grid-outline",
+          expanded: true,
+          schema: [
+            {
+              type: "grid",
+              name: "tiles_grid",
+              schema: [
                 {
-                  value: "standard",
-                  label: "Standard (full column, stacked)",
+                  name: "tile_left",
+                  selector: {
+                    select: {
+                      options: TILE_OPTIONS,
+                      mode: "dropdown",
+                    },
+                  },
                 },
                 {
-                  value: "wide",
-                  label: "Wide (controls beside the car)",
+                  name: "tile_right",
+                  selector: {
+                    select: {
+                      options: TILE_OPTIONS,
+                      mode: "dropdown",
+                    },
+                  },
                 },
               ],
-              mode: "dropdown",
             },
-          },
+            {
+              name: "map_path",
+              selector: {
+                text: {
+                  type: "text",
+                },
+              },
+            },
+          ],
         },
         {
-          name: "font",
-          selector: {
-            select: {
-              options: [
-                { value: "system", label: "System" },
-                { value: "modern", label: "Modern" },
-                { value: "rounded", label: "Rounded" },
-                { value: "condensed", label: "Condensed" },
+          type: "expandable",
+          name: "section_controls",
+          title: "Vehicle controls",
+          icon: "mdi:car-key",
+          expanded: true,
+          schema: [
+            {
+              type: "grid",
+              name: "controls_grid",
+              schema: [
+                {
+                  name: "control_1",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+                {
+                  name: "control_2",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+                {
+                  name: "control_3",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+                {
+                  name: "control_4",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
               ],
-              mode: "dropdown",
             },
-          },
+          ],
         },
         {
-          name: "tile_left",
-          selector: {
-            select: {
-              options: TILE_OPTIONS,
-              mode: "dropdown",
+          type: "expandable",
+          name: "section_appearance",
+          title: "Appearance",
+          icon: "mdi:palette-outline",
+          expanded: false,
+          schema: [
+            {
+              name: "theme",
+              selector: {
+                select: {
+                  options: [
+                    { value: "auto", label: "Auto (match Home Assistant)" },
+                    { value: "light", label: "Light" },
+                    { value: "dark", label: "Dark" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
             },
-          },
-        },
-        {
-          name: "tile_right",
-          selector: {
-            select: {
-              options: [...TILE_OPTIONS, { value: "", label: "None" }],
-              mode: "dropdown",
+            {
+              name: "paint",
+              selector: {
+                select: {
+                  options: [
+                    { value: "", label: "None (use entity / custom image)" },
+                    { value: "cosmic", label: "Cosmic Yellow" },
+                    { value: "sunset", label: "Sunset Orange" },
+                    { value: "lunar", label: "Lunar Grey" },
+                    { value: "eclipse", label: "Eclipse Black" },
+                    { value: "comet", label: "Comet White" },
+                    { value: "celestial", label: "Celestial Blue" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
             },
-          },
-        },
-        {
-          name: "control_1",
-          selector: {
-            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-          },
-        },
-        {
-          name: "control_2",
-          selector: {
-            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-          },
-        },
-        {
-          name: "control_3",
-          selector: {
-            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-          },
-        },
-        {
-          name: "control_4",
-          selector: {
-            select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-          },
-        },
-        {
-          name: "theme",
-          selector: {
-            select: {
-              options: [
-                { value: "auto", label: "Auto (match Home Assistant)" },
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
-              ],
-              mode: "dropdown",
+            {
+              name: "angle",
+              selector: {
+                select: {
+                  options: [
+                    { value: "sidefront", label: "Side front" },
+                    { value: "side", label: "Side" },
+                    { value: "sideback", label: "Side back" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
             },
-          },
-        },
-        {
-          name: "paint",
-          selector: {
-            select: {
-              options: [
-                { value: "", label: "None (use entity / custom image)" },
-                { value: "cosmic", label: "Cosmic Yellow" },
-                { value: "sunset", label: "Sunset Orange" },
-                { value: "lunar", label: "Lunar Grey" },
-                { value: "eclipse", label: "Eclipse Black" },
-                { value: "comet", label: "Comet White" },
-                { value: "celestial", label: "Celestial Blue" },
-              ],
-              mode: "dropdown",
+            {
+              name: "background",
+              selector: {
+                select: {
+                  options: [
+                    { value: "soft", label: "Soft gradient (app-like)" },
+                    { value: "flat", label: "Flat" },
+                    { value: "garage", label: "Garage / Nebula Green" },
+                    { value: "nebula", label: "Nebula Green" },
+                    { value: "celestial", label: "Celestial Blue" },
+                    { value: "eclipse", label: "Eclipse Black" },
+                    { value: "lunar", label: "Lunar Grey" },
+                    { value: "sunset", label: "Sunset Orange" },
+                    { value: "cosmic", label: "Cosmic Yellow" },
+                    { value: "comet", label: "Comet White" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
             },
-          },
-        },
-        {
-          name: "angle",
-          selector: {
-            select: {
-              options: [
-                { value: "sidefront", label: "Side front" },
-                { value: "side", label: "Side" },
-                { value: "sideback", label: "Side back" },
-              ],
-              mode: "dropdown",
+            {
+              name: "image",
+              selector: { text: {} },
             },
-          },
-        },
-        {
-          name: "background",
-          selector: {
-            select: {
-              options: [
-                { value: "soft", label: "Soft gradient (app-like)" },
-                { value: "flat", label: "Flat" },
-                { value: "garage", label: "Garage / Nebula Green" },
-                { value: "nebula", label: "Nebula Green" },
-                { value: "celestial", label: "Celestial Blue" },
-                { value: "eclipse", label: "Eclipse Black" },
-                { value: "lunar", label: "Lunar Grey" },
-                { value: "sunset", label: "Sunset Orange" },
-                { value: "cosmic", label: "Cosmic Yellow" },
-                { value: "comet", label: "Comet White" },
-              ],
-              mode: "dropdown",
-            },
-          },
-        },
-        {
-          name: "image",
-          selector: { text: {} },
-        },
-        {
-          name: "map_path",
-          selector: {
-            text: {
-              type: "text",
-            },
-          },
+          ],
         },
       ];
     }
