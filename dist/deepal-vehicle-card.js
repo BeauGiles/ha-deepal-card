@@ -4,10 +4,13 @@
  * Config:
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
- *   name: Olive                            # optional title (defaults to HA device name)
+ *   show_title: true|false                   # show the card title (default true)
+ *   name: Olive                            # optional title text (blank = HA device name)
  *   layout: standard | wide                # standard = full column; wide = side-by-side controls
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
+ *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
+ *   show_control_labels: true|false          # short labels under each control button
  *   tiles: [temperature, charge]             # info: temperature|charge|location
  *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel
  *                                            # use [] / both None for car + controls only
@@ -33,7 +36,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.15.2";
+  const CARD_VERSION = "1.16.0";
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -75,7 +78,8 @@
   function editorLabel(schema) {
     const labels = {
       entity: "Deepal entity (anchor)",
-      name: "Title (optional)",
+      show_title: "Show title",
+      name: "Title text",
       layout: "Layout",
       font: "Font",
       tile_left: "Left tile",
@@ -84,6 +88,8 @@
       control_2: "Control 2",
       control_3: "Control 3",
       control_4: "Control 4",
+      show_controls_title: "Show “Vehicle control” heading",
+      show_control_labels: "Show labels under buttons",
       theme: "Theme",
       paint: "Paint (cutout colour)",
       angle: "Camera angle",
@@ -92,6 +98,37 @@
       map_path: "Location tap path (optional dashboard)",
     };
     return labels[schema.name] || schema.name;
+  }
+
+  function editorHelper(schema) {
+    if (schema.name === "show_title") {
+      return "Turn off to hide the card title completely.";
+    }
+    if (schema.name === "name") {
+      return "Optional. Leave blank to use the Home Assistant device name (e.g. Olive).";
+    }
+    if (schema.name === "show_controls_title") {
+      return "Heading above the control buttons.";
+    }
+    if (schema.name === "show_control_labels") {
+      return "Short labels like Lock, Windows, Boot under each button.";
+    }
+    return undefined;
+  }
+
+  function showTitle(config) {
+    if (!config || config.show_title == null) return true;
+    return !!config.show_title;
+  }
+
+  function showControlsTitle(config) {
+    if (!config || config.show_controls_title == null) return true;
+    return !!config.show_controls_title;
+  }
+
+  function showControlLabels(config) {
+    if (!config || config.show_control_labels == null) return false;
+    return !!config.show_control_labels;
   }
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "lights"];
   const DEFAULT_TILES = ["temperature", "charge"];
@@ -134,23 +171,31 @@
   const ACTION_META = {
     lock: {
       title: "Doors",
+      short: "Lock",
       icon: "mdi:lock",
       iconAlt: "mdi:lock-open-variant",
     },
     windows: {
       title: "Windows",
+      short: "Windows",
       icon: "mdi:window-closed-variant",
       iconAlt: "mdi:window-open-variant",
     },
     boot: {
       title: "Boot",
+      short: "Boot",
       icon: "mdi:car-back",
       iconAlt: "mdi:car-back",
     },
-    lights: { title: "Lights", icon: "mdi:car-parking-lights" },
-    horn: { title: "Horn", icon: "mdi:bullhorn" },
-    climate: { title: "Climate", icon: "mdi:fan", iconAlt: "mdi:fan" },
-    wheel: { title: "Wheel heat", icon: "mdi:steering" },
+    lights: { title: "Lights", short: "Flash", icon: "mdi:car-parking-lights" },
+    horn: { title: "Horn", short: "Horn", icon: "mdi:bullhorn" },
+    climate: {
+      title: "Climate",
+      short: "Climate",
+      icon: "mdi:fan",
+      iconAlt: "mdi:fan",
+    },
+    wheel: { title: "Wheel heat", short: "Wheel", icon: "mdi:steering" },
   };
   const FONT_PRESETS = {
     system:
@@ -1280,6 +1325,10 @@
       padding: 0 2px;
     }
 
+    .controls-head[hidden] {
+      display: none !important;
+    }
+
     .controls-title {
       font-size: 15px;
       font-weight: 600;
@@ -1301,14 +1350,43 @@
       max-width: 72px;
       aspect-ratio: 1;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 0;
       cursor: pointer;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
       color: var(--deepal-text);
       padding: 0;
       position: relative;
+    }
+
+    .ctrl-label {
+      display: none;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.1;
+      letter-spacing: 0.01em;
+      text-align: center;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0 2px;
+    }
+
+    :host([data-control-labels="true"]) .ctrl-btn {
+      aspect-ratio: auto;
+      min-height: 64px;
+      max-width: 84px;
+      border-radius: 18px;
+      padding: 10px 4px 8px;
+      gap: 5px;
+    }
+
+    :host([data-control-labels="true"]) .ctrl-label {
+      display: block;
     }
 
     .ctrl-btn.on {
@@ -2599,8 +2677,19 @@
       const shown = parseControls(this._config);
       for (const key of CONTROL_KEYS) {
         const btn = this._controlButton(key);
-        if (btn) btn.hidden = !shown.includes(key);
+        if (!btn) continue;
+        btn.hidden = !shown.includes(key);
+        const label = btn.querySelector(".ctrl-label");
+        const meta = ACTION_META[key];
+        if (label && meta && meta.short) setText(label, meta.short);
       }
+      if (this._els.controlsHead) {
+        this._els.controlsHead.hidden = !showControlsTitle(this._config);
+      }
+      this.setAttribute(
+        "data-control-labels",
+        showControlLabels(this._config) ? "true" : "false"
+      );
     }
 
     _ensureDom() {
@@ -2671,24 +2760,31 @@
               <div class="btn-row">
                 <button class="ctrl-btn" data-action="lock" disabled title="Lock / unlock">
                   <ha-icon icon="mdi:lock"></ha-icon>
+                  <span class="ctrl-label">Lock</span>
                 </button>
                 <button class="ctrl-btn" data-action="windows" disabled title="Windows up / down">
                   <ha-icon icon="mdi:window-closed-variant"></ha-icon>
+                  <span class="ctrl-label">Windows</span>
                 </button>
                 <button class="ctrl-btn" data-action="boot" disabled title="Boot open / close">
                   <ha-icon icon="mdi:car-back"></ha-icon>
+                  <span class="ctrl-label">Boot</span>
                 </button>
                 <button class="ctrl-btn" data-action="lights" disabled title="Flash lights">
                   <ha-icon icon="mdi:car-parking-lights"></ha-icon>
+                  <span class="ctrl-label">Flash</span>
                 </button>
                 <button class="ctrl-btn" data-action="horn" disabled title="Honk horn" hidden>
                   <ha-icon icon="mdi:bullhorn"></ha-icon>
+                  <span class="ctrl-label">Horn</span>
                 </button>
                 <button class="ctrl-btn" data-action="climate" disabled title="Climate on / off" hidden>
                   <ha-icon icon="mdi:fan"></ha-icon>
+                  <span class="ctrl-label">Climate</span>
                 </button>
                 <button class="ctrl-btn" data-action="wheel" disabled title="Steering wheel heating" hidden>
                   <ha-icon icon="mdi:steering"></ha-icon>
+                  <span class="ctrl-label">Wheel</span>
                 </button>
               </div>
             </div>
@@ -2733,6 +2829,7 @@
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
         alertTire: root.querySelector('[data-alert="tire"]'),
+        controlsHead: root.querySelector(".controls-head"),
         ctrl_lock: root.querySelector('[data-action="lock"]'),
         ctrl_windows: root.querySelector('[data-action="windows"]'),
         ctrl_boot: root.querySelector('[data-action="boot"]'),
@@ -2905,6 +3002,7 @@
     }
 
     _cardTitle() {
+      if (!showTitle(this._config)) return "";
       const custom =
         this._config && typeof this._config.name === "string"
           ? this._config.name.trim()
@@ -3227,10 +3325,17 @@
       parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
       parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
       parts.push(`image:${(this._config && this._config.image) || ""}`);
+      parts.push(`show_title:${showTitle(this._config) ? "1" : "0"}`);
       parts.push(`name:${this._cardTitle()}`);
       parts.push(`layout:${this._isWide() ? "wide" : "standard"}`);
       parts.push(`font:${resolveFontFamily(this._config)}`);
       parts.push(`controls:${parseControls(this._config).join(",")}`);
+      parts.push(
+        `controls_title:${showControlsTitle(this._config) ? "1" : "0"}`
+      );
+      parts.push(
+        `control_labels:${showControlLabels(this._config) ? "1" : "0"}`
+      );
       parts.push(`tiles:${parseTiles(this._config).join(",")}`);
       parts.push(
         `map_path:${(this._config &&
@@ -4014,10 +4119,12 @@
           fireEvent(this, "config-changed", { config: this._config });
         });
         this._form.computeLabel = editorLabel;
+        this._form.computeHelper = editorHelper;
         this.append(this._form);
       }
       this._form.hass = this._hass;
       this._form.computeLabel = editorLabel;
+      this._form.computeHelper = editorHelper;
       const tiles = parseTiles(this._config);
       const slots = controlsToSlots(parseControls(this._config));
       const configuredTiles = Array.isArray(this._config.tiles)
@@ -4025,6 +4132,7 @@
         : null;
       this._form.data = {
         entity: this._config.entity || "",
+        show_title: showTitle(this._config),
         name: this._config.name || "",
         layout:
           this._config.layout === "wide" || this._config.wide
@@ -4040,6 +4148,8 @@
         control_2: slots[1] || "",
         control_3: slots[2] || "",
         control_4: slots[3] || "",
+        show_controls_title: showControlsTitle(this._config),
+        show_control_labels: showControlLabels(this._config),
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -4058,143 +4168,21 @@
           selector: { entity: { integration: "deepal" } },
         },
         {
-          name: "name",
-          selector: { text: {} },
-        },
-        {
-          type: "expandable",
-          name: "section_layout",
-          flatten: true,
-          title: "Layout",
-          icon: "mdi:view-dashboard-outline",
-          expanded: true,
-          schema: [
-            {
-              name: "layout",
-              selector: {
-                select: {
-                  options: [
-                    {
-                      value: "standard",
-                      label: "Standard (full column, stacked)",
-                    },
-                    {
-                      value: "wide",
-                      label: "Wide (controls beside the car)",
-                    },
-                  ],
-                  mode: "dropdown",
-                },
-              },
-            },
-            {
-              name: "font",
-              selector: {
-                select: {
-                  options: [
-                    { value: "system", label: "System" },
-                    { value: "modern", label: "Modern" },
-                    { value: "rounded", label: "Rounded" },
-                    { value: "condensed", label: "Condensed" },
-                  ],
-                  mode: "dropdown",
-                },
-              },
-            },
-          ],
-        },
-        {
-          type: "expandable",
-          name: "section_tiles",
-          flatten: true,
-          title: "Bottom tiles",
-          icon: "mdi:view-grid-outline",
-          expanded: true,
-          schema: [
-            {
-              type: "grid",
-              name: "tiles_grid",
-              flatten: true,
-              schema: [
-                {
-                  name: "tile_left",
-                  selector: {
-                    select: {
-                      options: TILE_OPTIONS,
-                      mode: "dropdown",
-                    },
-                  },
-                },
-                {
-                  name: "tile_right",
-                  selector: {
-                    select: {
-                      options: TILE_OPTIONS,
-                      mode: "dropdown",
-                    },
-                  },
-                },
-              ],
-            },
-            {
-              name: "map_path",
-              selector: {
-                text: {
-                  type: "text",
-                },
-              },
-            },
-          ],
-        },
-        {
-          type: "expandable",
-          name: "section_controls",
-          flatten: true,
-          title: "Vehicle controls",
-          icon: "mdi:car-key",
-          expanded: true,
-          schema: [
-            {
-              type: "grid",
-              name: "controls_grid",
-              flatten: true,
-              schema: [
-                {
-                  name: "control_1",
-                  selector: {
-                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-                  },
-                },
-                {
-                  name: "control_2",
-                  selector: {
-                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-                  },
-                },
-                {
-                  name: "control_3",
-                  selector: {
-                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-                  },
-                },
-                {
-                  name: "control_4",
-                  selector: {
-                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
-                  },
-                },
-              ],
-            },
-          ],
-        },
-        {
           type: "expandable",
           name: "section_appearance",
           flatten: true,
           title: "Appearance",
           icon: "mdi:palette-outline",
-          expanded: false,
+          expanded: true,
           schema: [
+            {
+              name: "show_title",
+              selector: { boolean: {} },
+            },
+            {
+              name: "name",
+              selector: { text: {} },
+            },
             {
               name: "theme",
               selector: {
@@ -4261,6 +4249,140 @@
             {
               name: "image",
               selector: { text: {} },
+            },
+          ],
+        },
+        {
+          type: "expandable",
+          name: "section_layout",
+          flatten: true,
+          title: "Layout",
+          icon: "mdi:view-dashboard-outline",
+          expanded: true,
+          schema: [
+            {
+              name: "layout",
+              selector: {
+                select: {
+                  options: [
+                    {
+                      value: "standard",
+                      label: "Standard (full column, stacked)",
+                    },
+                    {
+                      value: "wide",
+                      label: "Wide (controls beside the car)",
+                    },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "font",
+              selector: {
+                select: {
+                  options: [
+                    { value: "system", label: "System" },
+                    { value: "modern", label: "Modern" },
+                    { value: "rounded", label: "Rounded" },
+                    { value: "condensed", label: "Condensed" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+          ],
+        },
+        {
+          type: "expandable",
+          name: "section_controls",
+          flatten: true,
+          title: "Vehicle controls",
+          icon: "mdi:car-key",
+          expanded: true,
+          schema: [
+            {
+              name: "show_controls_title",
+              selector: { boolean: {} },
+            },
+            {
+              name: "show_control_labels",
+              selector: { boolean: {} },
+            },
+            {
+              type: "grid",
+              name: "controls_grid",
+              flatten: true,
+              schema: [
+                {
+                  name: "control_1",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+                {
+                  name: "control_2",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+                {
+                  name: "control_3",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+                {
+                  name: "control_4",
+                  selector: {
+                    select: { options: CONTROL_OPTIONS, mode: "dropdown" },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "expandable",
+          name: "section_tiles",
+          flatten: true,
+          title: "Bottom tiles",
+          icon: "mdi:view-grid-outline",
+          expanded: true,
+          schema: [
+            {
+              type: "grid",
+              name: "tiles_grid",
+              flatten: true,
+              schema: [
+                {
+                  name: "tile_left",
+                  selector: {
+                    select: {
+                      options: TILE_OPTIONS,
+                      mode: "dropdown",
+                    },
+                  },
+                },
+                {
+                  name: "tile_right",
+                  selector: {
+                    select: {
+                      options: TILE_OPTIONS,
+                      mode: "dropdown",
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              name: "map_path",
+              selector: {
+                text: {
+                  type: "text",
+                },
+              },
             },
           ],
         },
