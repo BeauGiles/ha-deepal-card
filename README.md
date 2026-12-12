@@ -32,12 +32,15 @@ controls:              # optional; default all four
 tiles:                 # optional bottom tiles (max 2): temperature | charge | location
   - temperature
   - location
+map_path: /dashboard-garage/0   # optional; location tile navigates here on tap
 theme: dark
 paint: cosmic          # Cosmic Yellow cutouts + matching studio wash
 angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 ```
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. The top-left title uses `name:` if set, otherwise the device name (e.g. Olive).
+
+When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`), and the status under the car shows **Charging · 9.9 kW** when power is available.
 
 In a **sections** dashboard the card fills the whole section (`grid_options.columns: full`), including double-width sections (`column_span: 2`). A plain `columns: 12` only fills half of those. `layout: wide` keeps that full width and switches to a side-by-side layout (car left, controls + tiles right).
 
@@ -49,7 +52,7 @@ grid_options:
   columns: full
 ```
 
-**Location tile** uses `device_tracker.*_location` (Home / Away / zone), shows a small map preview when GPS is available, and opens the tracker more-info map on tap.
+**Location tile** uses `device_tracker.*_location` (Home / Away / zone) and embeds a small OpenStreetMap preview when GPS is available. Tap opens tracker more-info by default, or set `map_path: /dashboard-garage/0` (path or full HA URL) to navigate to a dashboard/view instead.
 
 ### Paint & image
 
@@ -122,7 +125,7 @@ entities:
 | Boot | Tap twice to confirm open / close |
 | Find car | Tap = flash lights; hold ≈ 0.5 s = horn (no confirm) |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → Charging → Plugged in → Climate on → Locked. If Unlocked/In use/Climate wins but the cable is connected, a **Plugged in** / **Charging** hint still shows underneath. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
+| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor toggles, or `controls:` — `lock`, `windows`, `boot`, `find` |
