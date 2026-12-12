@@ -6,6 +6,9 @@
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   name: Olive                            # optional title (defaults to HA device name)
  *   layout: standard | wide                # wide = double-width sections grid + side-by-side UI
+ *   font: system | rounded | condensed | modern
+ *   controls: [lock, windows, boot, find]  # which control buttons to show
+ *   tiles: [temperature, charge]           # bottom tiles: temperature | charge | location
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
@@ -27,7 +30,20 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.9.0";
+  const CARD_VERSION = "1.10.0";
+  const DEFAULT_CONTROLS = ["lock", "windows", "boot", "find"];
+  const DEFAULT_TILES = ["temperature", "charge"];
+  const CONTROL_KEYS = ["lock", "windows", "boot", "find"];
+  const TILE_TYPES = ["temperature", "charge", "location"];
+  const FONT_PRESETS = {
+    system:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    rounded:
+      'ui-rounded, "Nunito Sans", "Avenir Next Rounded", "Segoe UI", sans-serif',
+    condensed:
+      '"Avenir Next Condensed", "Helvetica Neue Condensed", "Arial Narrow", sans-serif',
+    modern: '"SF Pro Display", Inter, "Segoe UI", Roboto, Helvetica, sans-serif',
+  };
   /** Remote paint catalog — edit paints.json on main to refresh cutouts without a card bump. */
   const DEFAULT_PAINTS_URL =
     "https://cdn.jsdelivr.net/gh/BeauGiles/ha-deepal-card@main/paints.json";
@@ -156,6 +172,7 @@
     { key: "tire_low_pressure", domain: "binary_sensor", slot: "tireWarn" },
     { key: "connect_status", domain: "binary_sensor", slot: "online" },
     { key: "vehicle_status", domain: "sensor", slot: "vehicleStatus" },
+    { key: "location", domain: "device_tracker", slot: "location" },
   ];
 
   /** Display order for the secondary openings line. */
@@ -228,6 +245,8 @@
     online: "online",
     connect_status: "online",
     vehicle_status: "vehicleStatus",
+    location: "location",
+    device_tracker: "location",
   };
 
   const SOC_RADIUS = 34;
@@ -265,7 +284,9 @@
         var(--deepal-bg-mid) 42%,
         var(--deepal-bg-bottom) 100%
       );
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --deepal-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --deepal-font-metrics: var(--deepal-font);
+      font-family: var(--deepal-font);
       color: var(--deepal-text);
     }
 
@@ -548,6 +569,72 @@
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
+      font-family: var(--deepal-font-metrics);
+    }
+
+    .ctrl-btn[hidden] {
+      display: none !important;
+    }
+
+    .tile[hidden] {
+      display: none !important;
+    }
+
+    .tiles.single {
+      grid-template-columns: 1fr;
+    }
+
+    .map-thumb {
+      position: relative;
+      width: 100%;
+      height: 84px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .map-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      filter: saturate(0.9) contrast(1.05);
+    }
+
+    .map-thumb img[hidden] {
+      display: none !important;
+    }
+
+    .map-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--deepal-subtext);
+    }
+
+    .map-fallback[hidden] {
+      display: none !important;
+    }
+
+    .map-fallback ha-icon {
+      --mdc-icon-size: 36px;
+      width: 36px;
+      height: 36px;
+    }
+
+    .map-badge {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(12, 14, 18, 0.72);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
     }
 
     .card-title {
@@ -1513,6 +1600,97 @@
     return "Climate";
   }
 
+  function parseControls(config) {
+    const raw = config && config.controls;
+    if (!Array.isArray(raw) || !raw.length) return [...DEFAULT_CONTROLS];
+    const out = [];
+    for (const item of raw) {
+      const key = String(item || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "_");
+      const aliased =
+        key === "horn" || key === "flash" || key === "lights"
+          ? "find"
+          : key === "doors"
+            ? "lock"
+            : key === "trunk"
+              ? "boot"
+              : key;
+      if (CONTROL_KEYS.includes(aliased) && !out.includes(aliased)) {
+        out.push(aliased);
+      }
+    }
+    return out.length ? out : [...DEFAULT_CONTROLS];
+  }
+
+  function parseTiles(config) {
+    const raw =
+      config &&
+      (config.tiles ||
+        (config.tile_left || config.tile_right
+          ? [config.tile_left, config.tile_right]
+          : null));
+    if (!Array.isArray(raw) || !raw.length) return [...DEFAULT_TILES];
+    const out = [];
+    for (const item of raw) {
+      if (item == null || item === "") continue;
+      const key = String(item)
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "_");
+      const aliased =
+        key === "temp" || key === "climate"
+          ? "temperature"
+          : key === "battery" || key === "charging"
+            ? "charge"
+            : key === "map" || key === "gps" || key === "tracker"
+              ? "location"
+              : key;
+      if (TILE_TYPES.includes(aliased) && !out.includes(aliased)) {
+        out.push(aliased);
+      }
+      if (out.length >= 2) break;
+    }
+    return out.length ? out : [...DEFAULT_TILES];
+  }
+
+  function resolveFontFamily(config) {
+    if (!config) return FONT_PRESETS.system;
+    if (typeof config.font_family === "string" && config.font_family.trim()) {
+      return config.font_family.trim();
+    }
+    const key = String(config.font || "system")
+      .trim()
+      .toLowerCase();
+    return FONT_PRESETS[key] || FONT_PRESETS.system;
+  }
+
+  function formatLocationLabel(state) {
+    if (!state || isUnavailable(state)) return "Unknown";
+    const raw = String(state.state || "").trim();
+    if (!raw || raw === "unknown") return "Unknown";
+    if (raw === "home") return "Home";
+    if (raw === "not_home") return "Away";
+    return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function locationCoords(state) {
+    if (!state || isUnavailable(state)) return null;
+    const lat = Number(state.attributes.latitude);
+    const lon = Number(state.attributes.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    if (lat === 0 && lon === 0) return null;
+    return { lat, lon };
+  }
+
+  function staticMapUrl(coords) {
+    if (!coords) return null;
+    const { lat, lon } = coords;
+    // Lightweight OSM static preview; more-info opens the full HA map.
+    return `https://staticmap.openstreetmap.de/staticmap.php?center=${lat},${lon}&zoom=14&size=420x240&maptype=mapnik&markers=${lat},${lon},red-pushpin`;
+  }
+
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
     node.dispatchEvent(new CustomEvent(type, { detail, bubbles, composed }));
   }
@@ -1574,6 +1752,9 @@
         entity: "",
         name: "",
         layout: "standard",
+        font: "system",
+        controls: [...DEFAULT_CONTROLS],
+        tiles: [...DEFAULT_TILES],
         theme: "auto",
         background: "soft",
         paint: "",
@@ -1596,6 +1777,9 @@
       this._config = {
         name: "",
         layout: "standard",
+        font: "system",
+        controls: [...DEFAULT_CONTROLS],
+        tiles: [...DEFAULT_TILES],
         theme: "auto",
         background: "soft",
         paint: "",
@@ -1720,6 +1904,117 @@
       this.setAttribute("data-theme", this._themeMode());
       this.setAttribute("data-background", this._backgroundMode());
       this.setAttribute("data-layout", this._isWide() ? "wide" : "standard");
+      const font = resolveFontFamily(this._config);
+      this.style.setProperty("--deepal-font", font);
+      this.style.setProperty("--deepal-font-metrics", font);
+    }
+
+    _ensureTileBody(tileEl, type) {
+      if (!tileEl) return null;
+      const body = tileEl.querySelector(".tile-body");
+      if (!body) return null;
+      const prev = tileEl.dataset.tileType;
+      if (prev === type && body.childElementCount) {
+        return this._tileEls[type] || null;
+      }
+      tileEl.dataset.tileType = type;
+      body.innerHTML = "";
+      if (type === "temperature") {
+        body.innerHTML = `
+          <div class="power-ring">
+            <ha-icon icon="mdi:power"></ha-icon>
+          </div>`;
+        this._tileEls.temperature = {
+          powerRing: body.querySelector(".power-ring"),
+        };
+        return this._tileEls.temperature;
+      }
+      if (type === "charge") {
+        body.innerHTML = `
+          <div class="soc-wrap">
+            <svg viewBox="0 0 84 84" aria-hidden="true">
+              <circle class="soc-track" cx="42" cy="42" r="${SOC_RADIUS}"></circle>
+              <circle class="soc-fill" cx="42" cy="42" r="${SOC_RADIUS}"
+                stroke-dasharray="${SOC_CIRCUMFERENCE}"
+                stroke-dashoffset="${SOC_CIRCUMFERENCE}"></circle>
+            </svg>
+            <div class="soc-center">
+              <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
+              <ha-icon class="soc-center-icon" icon="mdi:power-plug-off" hidden></ha-icon>
+              <div class="soc-pct">—</div>
+              <div class="soc-caption" hidden></div>
+            </div>
+          </div>`;
+        this._tileEls.charge = {
+          socFill: body.querySelector(".soc-fill"),
+          socBolt: body.querySelector(".soc-bolt"),
+          socCenterIcon: body.querySelector(".soc-center-icon"),
+          socPct: body.querySelector(".soc-pct"),
+          socCaption: body.querySelector(".soc-caption"),
+        };
+        return this._tileEls.charge;
+      }
+      if (type === "location") {
+        body.innerHTML = `
+          <div class="map-thumb">
+            <img alt="Map" hidden />
+            <div class="map-fallback">
+              <ha-icon icon="mdi:map-marker"></ha-icon>
+            </div>
+            <div class="map-badge">—</div>
+          </div>`;
+        const img = body.querySelector("img");
+        img.addEventListener("load", () => {
+          img.hidden = false;
+          const fallback = body.querySelector(".map-fallback");
+          if (fallback) fallback.hidden = true;
+        });
+        img.addEventListener("error", () => {
+          img.hidden = true;
+          const fallback = body.querySelector(".map-fallback");
+          if (fallback) fallback.hidden = false;
+        });
+        this._tileEls.location = {
+          mapImg: img,
+          mapFallback: body.querySelector(".map-fallback"),
+          mapBadge: body.querySelector(".map-badge"),
+        };
+        return this._tileEls.location;
+      }
+      return null;
+    }
+
+    _renderTileShells() {
+      const types = parseTiles(this._config);
+      this._tileTypes = types;
+      if (this._els.tilesRow) {
+        this._els.tilesRow.classList.toggle("single", types.length === 1);
+      }
+      const slots = [this._els.tile0, this._els.tile1];
+      slots.forEach((tileEl, index) => {
+        if (!tileEl) return;
+        const type = types[index];
+        if (!type) {
+          tileEl.hidden = true;
+          return;
+        }
+        tileEl.hidden = false;
+        this._ensureTileBody(tileEl, type);
+      });
+    }
+
+    _applyControlVisibility() {
+      const shown = parseControls(this._config);
+      const map = {
+        lock: this._els.lockBtn,
+        windows: this._els.windowsBtn,
+        boot: this._els.bootBtn,
+        find: this._els.findBtn,
+      };
+      for (const key of CONTROL_KEYS) {
+        const btn = map[key];
+        if (btn) btn.hidden = !shown.includes(key);
+      }
     }
 
     _ensureDom() {
@@ -1794,34 +2089,15 @@
             </div>
 
             <div class="tiles">
-              <button class="tile" data-action="temp" type="button">
+              <button class="tile" data-tile="0" type="button">
                 <div class="tile-title">Temperature</div>
                 <div class="tile-sub">Cabin —</div>
-                <div class="tile-body">
-                  <div class="power-ring">
-                    <ha-icon icon="mdi:power"></ha-icon>
-                  </div>
-                </div>
+                <div class="tile-body"></div>
               </button>
-              <button class="tile" data-action="battery" type="button">
+              <button class="tile" data-tile="1" type="button">
                 <div class="tile-title">Charge</div>
                 <div class="tile-sub">Ready</div>
-                <div class="tile-body">
-                  <div class="soc-wrap">
-                    <svg viewBox="0 0 84 84" aria-hidden="true">
-                      <circle class="soc-track" cx="42" cy="42" r="${SOC_RADIUS}"></circle>
-                      <circle class="soc-fill" cx="42" cy="42" r="${SOC_RADIUS}"
-                        stroke-dasharray="${SOC_CIRCUMFERENCE}"
-                        stroke-dashoffset="${SOC_CIRCUMFERENCE}"></circle>
-                    </svg>
-                    <div class="soc-center">
-                      <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
-                      <ha-icon class="soc-center-icon" icon="mdi:power-plug-off" hidden></ha-icon>
-                      <div class="soc-pct">—</div>
-                      <div class="soc-caption" hidden></div>
-                    </div>
-                  </div>
-                </div>
+                <div class="tile-body"></div>
               </button>
             </div>
           </div>
@@ -1853,21 +2129,18 @@
         windowsBtn: root.querySelector('[data-action="windows"]'),
         bootBtn: root.querySelector('[data-action="boot"]'),
         findBtn: root.querySelector('[data-action="find"]'),
-        tempTile: root.querySelector('[data-action="temp"]'),
-        tempSub: root.querySelector('[data-action="temp"] .tile-sub'),
-        powerRing: root.querySelector(".power-ring"),
-        batteryTile: root.querySelector('[data-action="battery"]'),
-        batterySub: root.querySelector('[data-action="battery"] .tile-sub'),
-        socFill: root.querySelector(".soc-fill"),
-        socBolt: root.querySelector(".soc-bolt"),
-        socCenterIcon: root.querySelector(".soc-center-icon"),
-        socPct: root.querySelector(".soc-pct"),
-        socCaption: root.querySelector(".soc-caption"),
+        tilesRow: root.querySelector(".tiles"),
+        tile0: root.querySelector('[data-tile="0"]'),
+        tile1: root.querySelector('[data-tile="1"]'),
         toast: root.querySelector(".toast"),
       };
+      this._tileTypes = [...DEFAULT_TILES];
+      this._tileEls = {};
 
       this._bindControlHandlers();
       this._bindHeroImage();
+      this._renderTileShells();
+      this._applyControlVisibility();
       this._domReady = true;
     }
 
@@ -2162,6 +2435,27 @@
       this._update();
     }
 
+    _tileMoreInfo(type) {
+      if (type === "temperature") {
+        this._moreInfo(this._entities.climate || this._entities.insideTemp);
+        return;
+      }
+      if (type === "charge") {
+        this._moreInfo(
+          this._entities.chargePower ||
+            this._entities.remainChargeTime ||
+            this._entities.chargeLimit ||
+            this._entities.charging ||
+            this._entities.soc ||
+            this._entities.chargeStatus
+        );
+        return;
+      }
+      if (type === "location") {
+        this._moreInfo(this._entities.location);
+      }
+    }
+
     _bindControlHandlers() {
       if (this._handlersBound) return;
       const {
@@ -2170,8 +2464,8 @@
         windowsBtn,
         bootBtn,
         findBtn,
-        tempTile,
-        batteryTile,
+        tile0,
+        tile1,
         alertDoor,
         alertWindow,
         alertBoot,
@@ -2227,21 +2521,15 @@
           this._moreInfo(this._entities.range);
       }
 
-      if (tempTile) {
-        tempTile.onclick = () =>
-          this._moreInfo(this._entities.climate || this._entities.insideTemp);
-      }
-      if (batteryTile) {
-        batteryTile.onclick = () =>
-          this._moreInfo(
-            this._entities.chargePower ||
-              this._entities.remainChargeTime ||
-              this._entities.chargeLimit ||
-              this._entities.charging ||
-              this._entities.soc ||
-              this._entities.chargeStatus
-          );
-      }
+      const bindTile = (tileEl, index) => {
+        if (!tileEl) return;
+        tileEl.onclick = () => {
+          const type = (this._tileTypes && this._tileTypes[index]) || null;
+          if (type) this._tileMoreInfo(type);
+        };
+      };
+      bindTile(tile0, 0);
+      bindTile(tile1, 1);
 
       this._handlersBound = true;
     }
@@ -2261,6 +2549,9 @@
       parts.push(`image:${(this._config && this._config.image) || ""}`);
       parts.push(`name:${this._cardTitle()}`);
       parts.push(`layout:${this._isWide() ? "wide" : "standard"}`);
+      parts.push(`font:${resolveFontFamily(this._config)}`);
+      parts.push(`controls:${parseControls(this._config).join(",")}`);
+      parts.push(`tiles:${parseTiles(this._config).join(",")}`);
       return parts.join("|");
     }
 
@@ -2470,46 +2761,104 @@
           this._busy === this._entities.honkHorn
       );
 
-      setText(this._els.tempSub, formatTemp(insideTemp));
-      if (this._els.tempTile) {
-        const climateLabel = deriveClimateTile(climateOn, insideTemp);
-        const tempTitle = this._els.tempTile.querySelector(".tile-title");
-        if (tempTitle && climateOn) setText(tempTitle, "Temperature");
-        // Keep cabin temp as primary sub; climate running shows on power ring.
-        if (!insideTemp || isUnavailable(insideTemp)) {
-          setText(this._els.tempSub, climateLabel);
-        }
-      }
-      this._els.powerRing.classList.toggle("on", climateOn);
+      this._applyControlVisibility();
+      this._renderTileShells();
+      this._updateTiles({
+        insideTemp,
+        climateOn,
+        chargingOn,
+        batterySub,
+        chargeRing,
+        dashOffset,
+      });
+    }
 
-      const batteryTitle =
-        this._els.batteryTile &&
-        this._els.batteryTile.querySelector(".tile-title");
-      if (batteryTitle) {
-        setText(batteryTitle, chargingOn ? "Charging" : "Charge");
-      }
-      setText(this._els.batterySub, batterySub);
-      this._els.socFill.setAttribute("stroke-dashoffset", String(dashOffset));
-      this._els.socBolt.hidden = !chargeRing.bolt;
-      if (this._els.socCenterIcon) {
-        if (chargeRing.icon) {
-          setIcon(this._els.socCenterIcon, chargeRing.icon);
-          this._els.socCenterIcon.hidden = false;
-        } else {
-          this._els.socCenterIcon.hidden = true;
+    _updateTiles({
+      insideTemp,
+      climateOn,
+      chargingOn,
+      batterySub,
+      chargeRing,
+      dashOffset,
+    }) {
+      const location = stateObj(this._hass, this._entities.location);
+      const slots = [this._els.tile0, this._els.tile1];
+      this._tileTypes.forEach((type, index) => {
+        const tileEl = slots[index];
+        if (!tileEl || tileEl.hidden) return;
+        const title = tileEl.querySelector(".tile-title");
+        const sub = tileEl.querySelector(".tile-sub");
+        const bodyEls = this._ensureTileBody(tileEl, type);
+
+        if (type === "temperature") {
+          setText(title, "Temperature");
+          const climateLabel = deriveClimateTile(climateOn, insideTemp);
+          if (!insideTemp || isUnavailable(insideTemp)) {
+            setText(sub, climateLabel);
+          } else {
+            setText(sub, formatTemp(insideTemp));
+          }
+          if (bodyEls && bodyEls.powerRing) {
+            bodyEls.powerRing.classList.toggle("on", climateOn);
+          }
+          return;
         }
-      }
-      if (this._els.socPct) {
-        const showText = !!chargeRing.text;
-        this._els.socPct.hidden = !showText;
-        if (showText) setText(this._els.socPct, chargeRing.text);
-        this._els.socPct.classList.toggle("compact", !!chargeRing.compact);
-      }
-      if (this._els.socCaption) {
-        const showCaption = !!chargeRing.caption;
-        this._els.socCaption.hidden = !showCaption;
-        if (showCaption) setText(this._els.socCaption, chargeRing.caption);
-      }
+
+        if (type === "charge") {
+          setText(title, chargingOn ? "Charging" : "Charge");
+          setText(sub, batterySub);
+          if (!bodyEls) return;
+          if (bodyEls.socFill) {
+            bodyEls.socFill.setAttribute(
+              "stroke-dashoffset",
+              String(dashOffset)
+            );
+          }
+          if (bodyEls.socBolt) bodyEls.socBolt.hidden = !chargeRing.bolt;
+          if (bodyEls.socCenterIcon) {
+            if (chargeRing.icon) {
+              setIcon(bodyEls.socCenterIcon, chargeRing.icon);
+              bodyEls.socCenterIcon.hidden = false;
+            } else {
+              bodyEls.socCenterIcon.hidden = true;
+            }
+          }
+          if (bodyEls.socPct) {
+            const showText = !!chargeRing.text;
+            bodyEls.socPct.hidden = !showText;
+            if (showText) setText(bodyEls.socPct, chargeRing.text);
+            bodyEls.socPct.classList.toggle("compact", !!chargeRing.compact);
+          }
+          if (bodyEls.socCaption) {
+            const showCaption = !!chargeRing.caption;
+            bodyEls.socCaption.hidden = !showCaption;
+            if (showCaption) setText(bodyEls.socCaption, chargeRing.caption);
+          }
+          return;
+        }
+
+        if (type === "location") {
+          const label = formatLocationLabel(location);
+          setText(title, "Location");
+          setText(sub, label);
+          if (!bodyEls) return;
+          if (bodyEls.mapBadge) setText(bodyEls.mapBadge, label);
+          const coords = locationCoords(location);
+          const mapUrl = staticMapUrl(coords);
+          if (mapUrl && bodyEls.mapImg) {
+            if (bodyEls.mapImg.dataset.src !== mapUrl) {
+              bodyEls.mapImg.dataset.src = mapUrl;
+              bodyEls.mapImg.hidden = true;
+              if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+              bodyEls.mapImg.src = mapUrl;
+            }
+          } else if (bodyEls.mapImg) {
+            bodyEls.mapImg.removeAttribute("src");
+            bodyEls.mapImg.hidden = true;
+            if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+          }
+        }
+      });
     }
   }
 
@@ -2524,6 +2873,9 @@
       this._config = {
         name: "",
         layout: "standard",
+        font: "system",
+        controls: [...DEFAULT_CONTROLS],
+        tiles: [...DEFAULT_TILES],
         theme: "auto",
         background: "soft",
         paint: "",
@@ -2558,6 +2910,13 @@
               <select id="layout" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="standard">Standard (half width)</option>
                 <option value="wide">Wide (double width)</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Font</label>
+              <select id="font" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="system">System</option>
+                <option value="modern">Modern</option>
+                <option value="rounded">Rounded</option>
+                <option value="condensed">Condensed</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Theme</label>
               <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
@@ -2603,6 +2962,7 @@
           const input = this.querySelector("#entity");
           const name = this.querySelector("#name");
           const layout = this.querySelector("#layout");
+          const font = this.querySelector("#font");
           const theme = this.querySelector("#theme");
           const paint = this.querySelector("#paint");
           const angle = this.querySelector("#angle");
@@ -2612,6 +2972,7 @@
             this._config.layout === "wide" || this._config.wide
               ? "wide"
               : "standard";
+          font.value = this._config.font || "system";
           theme.value = this._config.theme || "auto";
           paint.value = this._config.paint || "";
           angle.value = this._config.angle || "sidefront";
@@ -2622,6 +2983,7 @@
               entity: input.value.trim(),
               name: name.value.trim(),
               layout: layout.value,
+              font: font.value,
               theme: theme.value,
               paint: paint.value,
               angle: angle.value,
@@ -2634,6 +2996,7 @@
           input.onchange = emit;
           name.onchange = emit;
           layout.onchange = emit;
+          font.onchange = emit;
           theme.onchange = emit;
           paint.onchange = emit;
           angle.onchange = emit;
@@ -2661,6 +3024,9 @@
           this._config.layout === "wide" || this._config.wide
             ? "wide"
             : "standard",
+        font: this._config.font || "system",
+        controls: parseControls(this._config),
+        tiles: parseTiles(this._config),
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -2686,6 +3052,49 @@
                 { value: "wide", label: "Wide (double width)" },
               ],
               mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "font",
+          selector: {
+            select: {
+              options: [
+                { value: "system", label: "System" },
+                { value: "modern", label: "Modern" },
+                { value: "rounded", label: "Rounded" },
+                { value: "condensed", label: "Condensed" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
+          name: "controls",
+          selector: {
+            select: {
+              multiple: true,
+              options: [
+                { value: "lock", label: "Lock" },
+                { value: "windows", label: "Windows" },
+                { value: "boot", label: "Boot" },
+                { value: "find", label: "Find car" },
+              ],
+              mode: "list",
+            },
+          },
+        },
+        {
+          name: "tiles",
+          selector: {
+            select: {
+              multiple: true,
+              options: [
+                { value: "temperature", label: "Temperature" },
+                { value: "charge", label: "Charge" },
+                { value: "location", label: "Location / map" },
+              ],
+              mode: "list",
             },
           },
         },
