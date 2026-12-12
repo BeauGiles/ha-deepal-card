@@ -33,7 +33,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.15.0";
+  const CARD_VERSION = "1.15.1";
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -756,11 +756,13 @@
 
     .map-stage {
       position: absolute;
-      inset: -18%;
+      width: 200%;
+      height: 200%;
+      left: 0;
+      top: 0;
       display: grid;
       grid-template-columns: 1fr 1fr;
       grid-template-rows: 1fr 1fr;
-      transform-origin: center center;
       pointer-events: none;
       filter: saturate(1.05) contrast(1.04) brightness(0.92);
     }
@@ -821,11 +823,11 @@
     .map-pin {
       position: absolute;
       left: 50%;
-      top: 52%;
+      top: 50%;
       z-index: 2;
       width: 18px;
       height: 18px;
-      margin: -18px 0 0 -9px;
+      margin: -16px 0 0 -9px;
       pointer-events: none;
     }
 
@@ -2191,18 +2193,14 @@
       ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) /
         2) *
       n;
-    const tileX = Math.floor(x);
-    const tileY = Math.floor(y);
-    const fracX = x - tileX;
-    const fracY = y - tileY;
-    // Prefer the 2×2 quadrant that keeps the pin toward the visual centre.
-    const ox = fracX > 0.5 ? 0 : -1;
-    const oy = fracY > 0.5 ? 0 : -1;
+    // 2×2 tiles with the GPS point near the middle of the stage.
+    const originX = Math.floor(x - 0.5);
+    const originY = Math.floor(y - 0.5);
     const urls = [];
     for (let row = 0; row < 2; row += 1) {
       for (let col = 0; col < 2; col += 1) {
-        const tx = tileX + ox + col;
-        const ty = tileY + oy + row;
+        const tx = originX + col;
+        const ty = originY + row;
         if (tx < 0 || ty < 0 || tx >= n || ty >= n) {
           urls.push("");
           continue;
@@ -2210,16 +2208,17 @@
         urls.push(`https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`);
       }
     }
-    // Stage is oversized; shift so the GPS point sits under the pin.
-    const originX = tileX + ox;
-    const originY = tileY + oy;
-    const shiftX = ((x - originX) / 2 - 0.5) * 100;
-    const shiftY = ((y - originY) / 2 - 0.5) * 100;
+    // Stage is 200%×200% of the thumb. Place it so GPS lands at 50%/50% (pin).
+    const relX = x - originX;
+    const relY = y - originY;
+    const left = (0.5 - relX) * 100;
+    const top = (0.5 - relY) * 100;
     return {
       zoom,
       urls,
-      transform: `translate(${(-shiftX).toFixed(2)}%, ${(-shiftY).toFixed(2)}%)`,
-      signature: `${zoom}:${urls.join("|")}`,
+      left: `${left.toFixed(3)}%`,
+      top: `${top.toFixed(3)}%`,
+      signature: `${zoom}:${originX}:${originY}:${urls.join("|")}`,
     };
   }
 
@@ -3651,7 +3650,9 @@
           const grid = osmTileGrid(coords);
           if (grid && bodyEls.mapImgs && bodyEls.mapImgs.length) {
             if (bodyEls.mapStage) {
-              bodyEls.mapStage.style.transform = grid.transform;
+              bodyEls.mapStage.style.left = grid.left;
+              bodyEls.mapStage.style.top = grid.top;
+              bodyEls.mapStage.style.transform = "";
             }
             if (bodyEls.mapStage?.dataset.sig !== grid.signature) {
               if (bodyEls.mapStage) bodyEls.mapStage.dataset.sig = grid.signature;
@@ -3683,6 +3684,8 @@
           } else {
             if (bodyEls.mapStage) {
               delete bodyEls.mapStage.dataset.sig;
+              bodyEls.mapStage.style.left = "0";
+              bodyEls.mapStage.style.top = "0";
               bodyEls.mapStage.style.transform = "";
             }
             if (bodyEls.mapImgs) {
@@ -4057,6 +4060,7 @@
         {
           type: "expandable",
           name: "section_layout",
+          flatten: true,
           title: "Layout",
           icon: "mdi:view-dashboard-outline",
           expanded: true,
@@ -4098,6 +4102,7 @@
         {
           type: "expandable",
           name: "section_tiles",
+          flatten: true,
           title: "Bottom tiles",
           icon: "mdi:view-grid-outline",
           expanded: true,
@@ -4105,6 +4110,7 @@
             {
               type: "grid",
               name: "tiles_grid",
+              flatten: true,
               schema: [
                 {
                   name: "tile_left",
@@ -4139,6 +4145,7 @@
         {
           type: "expandable",
           name: "section_controls",
+          flatten: true,
           title: "Vehicle controls",
           icon: "mdi:car-key",
           expanded: true,
@@ -4146,6 +4153,7 @@
             {
               type: "grid",
               name: "controls_grid",
+              flatten: true,
               schema: [
                 {
                   name: "control_1",
@@ -4178,6 +4186,7 @@
         {
           type: "expandable",
           name: "section_appearance",
+          flatten: true,
           title: "Appearance",
           icon: "mdi:palette-outline",
           expanded: false,
