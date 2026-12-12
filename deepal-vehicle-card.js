@@ -5,6 +5,7 @@
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   name: Olive                            # optional title (defaults to HA device name)
+ *   layout: standard | wide                # wide = double-width sections grid + side-by-side UI
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
@@ -26,7 +27,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.8.2";
+  const CARD_VERSION = "1.9.0";
   /** Remote paint catalog — edit paints.json on main to refresh cutouts without a card bump. */
   const DEFAULT_PAINTS_URL =
     "https://cdn.jsdelivr.net/gh/BeauGiles/ha-deepal-card@main/paints.json";
@@ -235,6 +236,7 @@
   const STYLE = `
     :host {
       display: block;
+      position: relative;
       --deepal-bg: #f0f2f5;
       --deepal-bg-top: #eef5fb;
       --deepal-bg-mid: #f5f7fa;
@@ -446,6 +448,57 @@
       position: relative;
       overflow: hidden;
       min-height: 500px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .visual-pane,
+    .action-pane {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    :host([data-layout="wide"]) .wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 4px 20px;
+      align-items: stretch;
+      min-height: 0;
+      padding: 16px 18px 16px;
+    }
+
+    :host([data-layout="wide"]) .visual-pane {
+      justify-content: flex-start;
+    }
+
+    :host([data-layout="wide"]) .action-pane {
+      justify-content: center;
+      gap: 12px;
+    }
+
+    :host([data-layout="wide"]) .hero {
+      margin-left: -12px;
+      margin-right: -12px;
+    }
+
+    :host([data-layout="wide"]) .hero img {
+      width: 124%;
+      max-height: 300px;
+    }
+
+    :host([data-layout="wide"]) .controls {
+      margin-bottom: 0;
+    }
+
+    :host([data-layout="wide"]) .tiles {
+      flex: 0 0 auto;
+    }
+
+    :host([data-layout="wide"]) .status-stack {
+      margin-bottom: 4px;
     }
 
     .wrap::before {
@@ -984,6 +1037,7 @@
       line-height: 1.35;
     }
 
+
     .toast.show {
       opacity: 1;
       transform: translate(-50%, -50%) translateY(0);
@@ -1519,6 +1573,7 @@
       return {
         entity: "",
         name: "",
+        layout: "standard",
         theme: "auto",
         background: "soft",
         paint: "",
@@ -1540,6 +1595,7 @@
       }
       this._config = {
         name: "",
+        layout: "standard",
         theme: "auto",
         background: "soft",
         paint: "",
@@ -1557,6 +1613,8 @@
       this._activeAngle = resolveAngle(this._config, this._config.angle);
       this._ensureDom();
       this._applyTheme();
+      // Sections view re-reads getGridOptions when the card rebuilds.
+      fireEvent(this, "ll-rebuild", {});
       if (this._hass) {
         this._bootstrap();
       }
@@ -1600,7 +1658,41 @@
     }
 
     getCardSize() {
-      return 8;
+      return this._isWide() ? 6 : 8;
+    }
+
+    /** Sections view: 6 cols default, 12 when layout: wide. */
+    getGridOptions() {
+      if (this._isWide()) {
+        return {
+          columns: 12,
+          rows: "auto",
+          min_columns: 6,
+          min_rows: 4,
+        };
+      }
+      return {
+        columns: 6,
+        rows: "auto",
+        min_columns: 3,
+        min_rows: 5,
+      };
+    }
+
+    _isWide() {
+      const raw = (
+        (this._config && (this._config.layout || this._config.width)) ||
+        ""
+      )
+        .toString()
+        .trim()
+        .toLowerCase();
+      return (
+        raw === "wide" ||
+        raw === "double" ||
+        raw === "2" ||
+        !!(this._config && this._config.wide === true)
+      );
     }
 
     _themeMode() {
@@ -1627,6 +1719,7 @@
     _applyTheme() {
       this.setAttribute("data-theme", this._themeMode());
       this.setAttribute("data-background", this._backgroundMode());
+      this.setAttribute("data-layout", this._isWide() ? "wide" : "standard");
     }
 
     _ensureDom() {
@@ -1639,98 +1732,101 @@
       root.className = "root";
       root.innerHTML = `
         <div class="wrap">
-          <div class="metrics">
-            <div class="card-title" hidden></div>
-            <button type="button" class="metric-btn soc-metric" title="State of charge">
-              <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
-            </button>
-            <button type="button" class="metric-btn range-metric" title="Estimated range">
-              <div class="range-line">
-                <span class="range-bolt">⚡︎</span>
-                <span class="range-value">—</span>
-                <span class="range-unit">km</span>
-              </div>
-            </button>
-          </div>
-
-          <div class="hero">
-            <img class="hero-img" alt="Vehicle" hidden />
-            <div class="hero-placeholder">Vehicle image</div>
-          </div>
-          <div class="status-stack">
-            <div class="vehicle-status"></div>
-            <div class="opening-status door-openings" hidden></div>
-            <div class="opening-status window-openings" hidden></div>
-          </div>
-          <div class="alert-icons">
-            <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
-              <ha-icon icon="mdi:car-door"></ha-icon>
-            </button>
-            <button type="button" class="alert-icon" data-alert="window" hidden title="Window open">
-              <ha-icon icon="mdi:window-open-variant"></ha-icon>
-            </button>
-            <button type="button" class="alert-icon" data-alert="boot" hidden title="Boot open">
-              <ha-icon icon="mdi:car-back"></ha-icon>
-            </button>
-            <button type="button" class="alert-icon" data-alert="tire" hidden title="Low tyre pressure">
-              <ha-icon icon="mdi:car-tire-alert"></ha-icon>
-            </button>
-          </div>
-
-          <div class="controls">
-            <div class="controls-head">
-              <div class="controls-title">Vehicle control</div>
-            </div>
-            <div class="btn-row">
-              <button class="ctrl-btn" data-action="lock" disabled title="Lock / unlock">
-                <ha-icon icon="mdi:lock"></ha-icon>
+          <div class="visual-pane">
+            <div class="metrics">
+              <div class="card-title" hidden></div>
+              <button type="button" class="metric-btn soc-metric" title="State of charge">
+                <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
               </button>
-              <button class="ctrl-btn" data-action="windows" disabled title="Windows">
+              <button type="button" class="metric-btn range-metric" title="Estimated range">
+                <div class="range-line">
+                  <span class="range-bolt">⚡︎</span>
+                  <span class="range-value">—</span>
+                  <span class="range-unit">km</span>
+                </div>
+              </button>
+            </div>
+
+            <div class="hero">
+              <img class="hero-img" alt="Vehicle" hidden />
+              <div class="hero-placeholder">Vehicle image</div>
+            </div>
+            <div class="status-stack">
+              <div class="vehicle-status"></div>
+              <div class="opening-status door-openings" hidden></div>
+              <div class="opening-status window-openings" hidden></div>
+            </div>
+            <div class="alert-icons">
+              <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
                 <ha-icon icon="mdi:car-door"></ha-icon>
               </button>
-              <button class="ctrl-btn" data-action="boot" disabled title="Boot">
+              <button type="button" class="alert-icon" data-alert="window" hidden title="Window open">
+                <ha-icon icon="mdi:window-open-variant"></ha-icon>
+              </button>
+              <button type="button" class="alert-icon" data-alert="boot" hidden title="Boot open">
                 <ha-icon icon="mdi:car-back"></ha-icon>
               </button>
-              <button class="ctrl-btn" data-action="find" disabled title="Flash lights (hold for horn)">
-                <ha-icon icon="mdi:car-parking-lights"></ha-icon>
+              <button type="button" class="alert-icon" data-alert="tire" hidden title="Low tyre pressure">
+                <ha-icon icon="mdi:car-tire-alert"></ha-icon>
               </button>
             </div>
           </div>
 
-          <div class="tiles">
-            <button class="tile" data-action="temp" type="button">
-              <div class="tile-title">Temperature</div>
-              <div class="tile-sub">Cabin —</div>
-              <div class="tile-body">
-                <div class="power-ring">
-                  <ha-icon icon="mdi:power"></ha-icon>
-                </div>
+          <div class="action-pane">
+            <div class="controls">
+              <div class="controls-head">
+                <div class="controls-title">Vehicle control</div>
               </div>
-            </button>
-            <button class="tile" data-action="battery" type="button">
-              <div class="tile-title">Charge</div>
-              <div class="tile-sub">Ready</div>
-              <div class="tile-body">
-                <div class="soc-wrap">
-                  <svg viewBox="0 0 84 84" aria-hidden="true">
-                    <circle class="soc-track" cx="42" cy="42" r="${SOC_RADIUS}"></circle>
-                    <circle class="soc-fill" cx="42" cy="42" r="${SOC_RADIUS}"
-                      stroke-dasharray="${SOC_CIRCUMFERENCE}"
-                      stroke-dashoffset="${SOC_CIRCUMFERENCE}"></circle>
-                  </svg>
-                  <div class="soc-center">
-                    <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
-                    <ha-icon class="soc-center-icon" icon="mdi:power-plug-off" hidden></ha-icon>
-                    <div class="soc-pct">—</div>
-                    <div class="soc-caption" hidden></div>
+              <div class="btn-row">
+                <button class="ctrl-btn" data-action="lock" disabled title="Lock / unlock">
+                  <ha-icon icon="mdi:lock"></ha-icon>
+                </button>
+                <button class="ctrl-btn" data-action="windows" disabled title="Windows">
+                  <ha-icon icon="mdi:car-door"></ha-icon>
+                </button>
+                <button class="ctrl-btn" data-action="boot" disabled title="Boot">
+                  <ha-icon icon="mdi:car-back"></ha-icon>
+                </button>
+                <button class="ctrl-btn" data-action="find" disabled title="Flash lights (hold for horn)">
+                  <ha-icon icon="mdi:car-parking-lights"></ha-icon>
+                </button>
+              </div>
+            </div>
+
+            <div class="tiles">
+              <button class="tile" data-action="temp" type="button">
+                <div class="tile-title">Temperature</div>
+                <div class="tile-sub">Cabin —</div>
+                <div class="tile-body">
+                  <div class="power-ring">
+                    <ha-icon icon="mdi:power"></ha-icon>
                   </div>
                 </div>
-              </div>
-            </button>
+              </button>
+              <button class="tile" data-action="battery" type="button">
+                <div class="tile-title">Charge</div>
+                <div class="tile-sub">Ready</div>
+                <div class="tile-body">
+                  <div class="soc-wrap">
+                    <svg viewBox="0 0 84 84" aria-hidden="true">
+                      <circle class="soc-track" cx="42" cy="42" r="${SOC_RADIUS}"></circle>
+                      <circle class="soc-fill" cx="42" cy="42" r="${SOC_RADIUS}"
+                        stroke-dasharray="${SOC_CIRCUMFERENCE}"
+                        stroke-dashoffset="${SOC_CIRCUMFERENCE}"></circle>
+                    </svg>
+                    <div class="soc-center">
+                      <ha-icon class="soc-bolt" icon="mdi:lightning-bolt" hidden></ha-icon>
+                      <ha-icon class="soc-center-icon" icon="mdi:power-plug-off" hidden></ha-icon>
+                      <div class="soc-pct">—</div>
+                      <div class="soc-caption" hidden></div>
+                    </div>
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
-
-          <div class="toast"></div>
         </div>
+        <div class="toast"></div>
       `;
       this.shadowRoot.append(root);
 
@@ -2164,6 +2260,7 @@
       parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
       parts.push(`image:${(this._config && this._config.image) || ""}`);
       parts.push(`name:${this._cardTitle()}`);
+      parts.push(`layout:${this._isWide() ? "wide" : "standard"}`);
       return parts.join("|");
     }
 
@@ -2426,6 +2523,7 @@
     setConfig(config) {
       this._config = {
         name: "",
+        layout: "standard",
         theme: "auto",
         background: "soft",
         paint: "",
@@ -2456,6 +2554,11 @@
               <input id="name" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.name || ""}"
                 placeholder="Defaults to device name (e.g. Olive)" />
+              <label style="display:block;margin-bottom:6px;">Layout</label>
+              <select id="layout" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="standard">Standard (half width)</option>
+                <option value="wide">Wide (double width)</option>
+              </select>
               <label style="display:block;margin-bottom:6px;">Theme</label>
               <select id="theme" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (match Home Assistant)</option>
@@ -2499,11 +2602,16 @@
           `;
           const input = this.querySelector("#entity");
           const name = this.querySelector("#name");
+          const layout = this.querySelector("#layout");
           const theme = this.querySelector("#theme");
           const paint = this.querySelector("#paint");
           const angle = this.querySelector("#angle");
           const background = this.querySelector("#background");
           const image = this.querySelector("#image");
+          layout.value =
+            this._config.layout === "wide" || this._config.wide
+              ? "wide"
+              : "standard";
           theme.value = this._config.theme || "auto";
           paint.value = this._config.paint || "";
           angle.value = this._config.angle || "sidefront";
@@ -2513,16 +2621,19 @@
               ...this._config,
               entity: input.value.trim(),
               name: name.value.trim(),
+              layout: layout.value,
               theme: theme.value,
               paint: paint.value,
               angle: angle.value,
               background: background.value,
               image: image.value.trim(),
             };
+            delete this._config.wide;
             fireEvent(this, "config-changed", { config: this._config });
           };
           input.onchange = emit;
           name.onchange = emit;
+          layout.onchange = emit;
           theme.onchange = emit;
           paint.onchange = emit;
           angle.onchange = emit;
@@ -2546,6 +2657,10 @@
       this._form.data = {
         entity: this._config.entity || "",
         name: this._config.name || "",
+        layout:
+          this._config.layout === "wide" || this._config.wide
+            ? "wide"
+            : "standard",
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -2561,6 +2676,18 @@
         {
           name: "name",
           selector: { text: {} },
+        },
+        {
+          name: "layout",
+          selector: {
+            select: {
+              options: [
+                { value: "standard", label: "Standard (half width)" },
+                { value: "wide", label: "Wide (double width)" },
+              ],
+              mode: "dropdown",
+            },
+          },
         },
         {
           name: "theme",
