@@ -31,7 +31,7 @@ controls:              # optional; up to 4 of the actions below
   - boot
   - lights
 show_controls_title: true   # “Vehicle control” heading above the buttons
-show_control_labels: false  # short labels under each control button
+show_control_labels: false  # next-action labels under buttons (Unlock, ⬇️ Windows, …)
 tiles:                 # optional bottom tiles (max 2). Use [] for none (car + controls only)
   - temperature
   - location

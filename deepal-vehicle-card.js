@@ -36,7 +36,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.16.0";
+  const CARD_VERSION = "1.16.1";
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -111,7 +111,7 @@
       return "Heading above the control buttons.";
     }
     if (schema.name === "show_control_labels") {
-      return "Short labels like Lock, Windows, Boot under each button.";
+      return "Shows the next action under each button (e.g. Unlock, ⬇️ Windows).";
     }
     return undefined;
   }
@@ -1366,13 +1366,14 @@
       display: none;
       font-size: 11px;
       font-weight: 600;
-      line-height: 1.1;
+      line-height: 1.15;
       letter-spacing: 0.01em;
       text-align: center;
       max-width: 100%;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
       padding: 0 2px;
     }
 
@@ -1386,7 +1387,7 @@
     }
 
     :host([data-control-labels="true"]) .ctrl-label {
-      display: block;
+      display: -webkit-box;
     }
 
     .ctrl-btn.on {
@@ -2679,9 +2680,6 @@
         const btn = this._controlButton(key);
         if (!btn) continue;
         btn.hidden = !shown.includes(key);
-        const label = btn.querySelector(".ctrl-label");
-        const meta = ACTION_META[key];
-        if (label && meta && meta.short) setText(label, meta.short);
       }
       if (this._els.controlsHead) {
         this._els.controlsHead.hidden = !showControlsTitle(this._config);
@@ -2690,6 +2688,12 @@
         "data-control-labels",
         showControlLabels(this._config) ? "true" : "false"
       );
+    }
+
+    _controlCaption(key, st) {
+      if (st && st.action) return st.action;
+      const meta = ACTION_META[key];
+      return (meta && meta.short) || key;
     }
 
     _ensureDom() {
@@ -3579,6 +3583,7 @@
           attention: !!(lock && lock.state === "unlocked"),
           icon: locked ? "mdi:lock" : "mdi:lock-open-variant",
           label: locked ? "Locked" : "Unlocked",
+          action: locked ? "Unlock" : "Lock",
         },
         windows: {
           disabled: !(
@@ -3592,6 +3597,7 @@
             ? "mdi:window-open-variant"
             : "mdi:window-closed-variant",
           label: windowsOpen ? "Open" : "Closed",
+          action: windowsOpen ? "⬆️ Windows" : "⬇️ Windows",
         },
         boot: {
           disabled: !(this._entities.bootOpen || this._entities.bootClose),
@@ -3601,6 +3607,7 @@
           on: bootOpen,
           icon: "mdi:car-back",
           label: bootOpen ? "Open" : "Closed",
+          action: bootOpen ? "Close boot" : "Open boot",
         },
         lights: {
           disabled: !this._entities.flashLights,
@@ -3608,6 +3615,7 @@
           on: false,
           icon: "mdi:car-parking-lights",
           label: "Flash",
+          action: "Flash",
         },
         horn: {
           disabled: !this._entities.honkHorn,
@@ -3615,6 +3623,7 @@
           on: false,
           icon: "mdi:bullhorn",
           label: "Honk",
+          action: "Honk",
         },
         climate: {
           disabled: !this._entities.climate,
@@ -3626,6 +3635,7 @@
             if (!insideTemp || isUnavailable(insideTemp)) return mode;
             return `${formatTemp(insideTemp)} · ${mode}`;
           })(),
+          action: climateOn ? "Stop" : "Start",
         },
         wheel: {
           disabled: !this._entities.wheelHeat,
@@ -3633,6 +3643,7 @@
           on: wheelOn,
           icon: "mdi:steering",
           label: wheelOn ? "On" : "Off",
+          action: wheelOn ? "Heat off" : "Heat on",
         },
       };
       this._actionState = actionState;
@@ -3647,9 +3658,10 @@
         btn.classList.toggle("on", !!st.on);
         btn.classList.toggle("attention", !!st.attention);
         if (icon && st.icon) setIcon(icon, st.icon);
-        if (ACTION_META[key]) {
-          btn.title = `${ACTION_META[key].title}: ${st.label}`;
-        }
+        const caption = btn.querySelector(".ctrl-label");
+        const actionLabel = this._controlCaption(key, st);
+        if (caption) setText(caption, actionLabel);
+        btn.title = actionLabel;
       }
 
       this._applyControlVisibility();
