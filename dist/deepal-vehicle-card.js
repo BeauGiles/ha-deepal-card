@@ -33,7 +33,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.15.1";
+  const CARD_VERSION = "1.15.2";
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -3516,7 +3516,11 @@
           busy: this._busy === this._entities.climate,
           on: climateOn,
           icon: "mdi:fan",
-          label: climateOn ? "On" : "Off",
+          label: (() => {
+            const mode = climateOn ? "On" : "Off";
+            if (!insideTemp || isUnavailable(insideTemp)) return mode;
+            return `${formatTemp(insideTemp)} · ${mode}`;
+          })(),
         },
         wheel: {
           disabled: !this._entities.wheelHeat,
