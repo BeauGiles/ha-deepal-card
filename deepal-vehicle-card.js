@@ -9,6 +9,7 @@
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, find]  # which control buttons to show
  *   tiles: [temperature, charge]           # bottom tiles: temperature | charge | location
+ *   map_path: /dashboard-garage/0          # optional: location tile tap navigates here
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
@@ -30,7 +31,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.12.1";
+  const CARD_VERSION = "1.13.0"; // charge status detail + real map tile preview
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -86,6 +87,7 @@
       angle: "Camera angle",
       background: "Background",
       image: "Custom image URL (optional)",
+      map_path: "Location tap path (optional)",
     };
     return labels[schema.name] || schema.name;
   }
@@ -658,20 +660,25 @@
     .map-thumb {
       position: relative;
       width: 100%;
-      height: 84px;
+      height: 96px;
       border-radius: 14px;
       overflow: hidden;
       background: rgba(0, 0, 0, 0.22);
     }
 
+    .map-thumb iframe,
     .map-thumb img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      border: 0;
       display: block;
-      filter: saturate(0.9) contrast(1.05);
+      pointer-events: none;
+      filter: saturate(0.95) contrast(1.05);
     }
 
+    .map-thumb iframe[hidden],
     .map-thumb img[hidden] {
       display: none !important;
     }
@@ -683,6 +690,13 @@
       align-items: center;
       justify-content: center;
       color: var(--deepal-subtext);
+      background:
+        radial-gradient(
+          60% 70% at 50% 45%,
+          rgba(255, 255, 255, 0.08),
+          transparent 70%
+        ),
+        rgba(0, 0, 0, 0.18);
     }
 
     .map-fallback[hidden] {
@@ -699,6 +713,7 @@
       position: absolute;
       left: 8px;
       bottom: 8px;
+      z-index: 2;
       padding: 3px 8px;
       border-radius: 999px;
       background: rgba(12, 14, 18, 0.72);
@@ -755,6 +770,10 @@
     }
 
     .soc-hero {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 6px;
       font-size: 48px;
       font-weight: 300;
       letter-spacing: -0.04em;
@@ -766,6 +785,33 @@
       font-size: 0.45em;
       font-weight: 500;
       margin-left: 2px;
+      opacity: 0.85;
+    }
+
+    .soc-target {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      margin-left: 2px;
+      font-size: 0.42em;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      color: var(--deepal-subtext);
+      opacity: 0.9;
+    }
+
+    .soc-target[hidden] {
+      display: none !important;
+    }
+
+    .soc-target-arrow {
+      font-weight: 500;
+      opacity: 0.85;
+    }
+
+    .soc-target-unit {
+      font-size: 0.85em;
+      margin-left: 1px;
       opacity: 0.85;
     }
 
@@ -1599,27 +1645,42 @@
     return /^in\s*use$/i.test(String(vehicleStatus.state || "").trim());
   }
 
+  function formatChargingStatus(powerState) {
+    const power = formatChargePower(powerState);
+    return power ? `Charging · ${power}` : "Charging";
+  }
+
   function deriveVehicleStatus(ctx) {
-    const { lock, charging, plugged, climateOn, vehicleStatus } = ctx;
+    const { lock, charging, plugged, climateOn, vehicleStatus, power } = ctx;
 
     // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
-      return { text: "Unlocked", attention: true };
+      return { text: "Unlocked", kind: "unlocked", attention: true };
     }
     // Prefer vehicle_status "In use" over Locked / Charging / Climate — it's the
     // single best "someone's using the car" signal (stays on at lights).
     if (isInUse(vehicleStatus)) {
-      return { text: "In use", attention: false };
+      return { text: "In use", kind: "in_use", attention: false };
     }
-    if (isOn(charging)) return { text: "Charging", attention: false };
-    if (plugged) return { text: "Plugged in", attention: false };
-    if (climateOn) return { text: "Climate on", attention: false };
+    if (isOn(charging)) {
+      return {
+        text: formatChargingStatus(power),
+        kind: "charging",
+        attention: false,
+      };
+    }
+    if (plugged) {
+      return { text: "Plugged in", kind: "plugged", attention: false };
+    }
+    if (climateOn) {
+      return { text: "Climate on", kind: "climate", attention: false };
+    }
     if (lock && !isUnavailable(lock) && lock.state === "locked") {
-      return { text: "Locked", attention: false };
+      return { text: "Locked", kind: "locked", attention: false };
     }
-    return { text: "", attention: false };
+    return { text: "", kind: "", attention: false };
   }
 
   function formatOpeningGroup(items, { locked, doorLike }) {
@@ -1923,15 +1984,56 @@
     return { lat, lon };
   }
 
-  function staticMapUrl(coords) {
+  function osmEmbedUrl(coords) {
     if (!coords) return null;
     const { lat, lon } = coords;
-    // Lightweight OSM static preview; more-info opens the full HA map.
-    return `https://staticmap.openstreetmap.de/staticmap.php?center=${lat},${lon}&zoom=14&size=420x240&maptype=mapnik&markers=${lat},${lon},red-pushpin`;
+    const d = 0.012;
+    const bbox = [
+      (lon - d).toFixed(6),
+      (lat - d * 0.7).toFixed(6),
+      (lon + d).toFixed(6),
+      (lat + d * 0.7).toFixed(6),
+    ].join("%2C");
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lon.toFixed(6)}`;
+  }
+
+  /** Fallback single-tile preview if the OSM embed is blocked. */
+  function osmTileUrl(coords, zoom = 15) {
+    if (!coords) return null;
+    const { lat, lon } = coords;
+    const n = 2 ** zoom;
+    const x = Math.floor(((lon + 180) / 360) * n);
+    const latRad = (lat * Math.PI) / 180;
+    const y = Math.floor(
+      ((1 -
+        Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) /
+        2) *
+        n
+    );
+    return `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
   }
 
   function fireEvent(node, type, detail = {}, bubbles = true, composed = true) {
     node.dispatchEvent(new CustomEvent(type, { detail, bubbles, composed }));
+  }
+
+  function navigatePath(node, path) {
+    if (!path) return false;
+    let next = String(path).trim();
+    if (!next) return false;
+    if (/^https?:\/\//i.test(next)) {
+      try {
+        const url = new URL(next);
+        next = `${url.pathname}${url.search}${url.hash}`;
+      } catch (_err) {
+        return false;
+      }
+    }
+    if (!next.startsWith("/")) next = `/${next}`;
+    window.history.pushState(null, "", next);
+    fireEvent(window, "location-changed", { replace: false });
+    fireEvent(node, "location-changed", { replace: false });
+    return true;
   }
 
   function setText(el, value) {
@@ -2192,26 +2294,35 @@
       if (type === "location") {
         body.innerHTML = `
           <div class="map-thumb">
+            <iframe title="Map preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
             <img alt="Map" hidden />
             <div class="map-fallback">
               <ha-icon icon="mdi:map-marker"></ha-icon>
             </div>
             <div class="map-badge">—</div>
           </div>`;
+        const frame = body.querySelector("iframe");
         const img = body.querySelector("img");
+        const fallback = body.querySelector(".map-fallback");
+        frame.addEventListener("load", () => {
+          if (!frame.getAttribute("src")) return;
+          frame.hidden = false;
+          img.hidden = true;
+          if (fallback) fallback.hidden = true;
+        });
         img.addEventListener("load", () => {
+          if (!frame.hidden) return;
           img.hidden = false;
-          const fallback = body.querySelector(".map-fallback");
           if (fallback) fallback.hidden = true;
         });
         img.addEventListener("error", () => {
           img.hidden = true;
-          const fallback = body.querySelector(".map-fallback");
-          if (fallback) fallback.hidden = false;
+          if (frame.hidden && fallback) fallback.hidden = false;
         });
         this._tileEls.location = {
+          mapFrame: frame,
           mapImg: img,
-          mapFallback: body.querySelector(".map-fallback"),
+          mapFallback: fallback,
           mapBadge: body.querySelector(".map-badge"),
         };
         return this._tileEls.location;
@@ -2266,7 +2377,15 @@
             <div class="metrics">
               <div class="card-title" hidden></div>
               <button type="button" class="metric-btn soc-metric" title="State of charge">
-                <div class="soc-hero"><span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span></div>
+                <div class="soc-hero">
+                  <span class="soc-current">
+                    <span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span>
+                  </span>
+                  <span class="soc-target" hidden>
+                    <span class="soc-target-arrow">→</span>
+                    <span class="soc-target-value">—</span><span class="soc-target-unit">%</span>
+                  </span>
+                </div>
               </button>
               <button type="button" class="metric-btn range-metric" title="Estimated range">
                 <div class="range-line">
@@ -2349,6 +2468,8 @@
         socMetric: root.querySelector(".soc-metric"),
         rangeMetric: root.querySelector(".range-metric"),
         socHeroValue: root.querySelector(".soc-hero-value"),
+        socTarget: root.querySelector(".soc-target"),
+        socTargetValue: root.querySelector(".soc-target-value"),
         rangeValue: root.querySelector(".range-value"),
         rangeUnit: root.querySelector(".range-unit"),
         hero: root.querySelector(".hero"),
@@ -2691,6 +2812,13 @@
         return;
       }
       if (type === "location") {
+        const path =
+          (this._config &&
+            (this._config.map_path ||
+              this._config.location_path ||
+              this._config.map_url)) ||
+          "";
+        if (navigatePath(this, path)) return;
         this._moreInfo(this._entities.location);
       }
     }
@@ -2791,6 +2919,13 @@
       parts.push(`font:${resolveFontFamily(this._config)}`);
       parts.push(`controls:${parseControls(this._config).join(",")}`);
       parts.push(`tiles:${parseTiles(this._config).join(",")}`);
+      parts.push(
+        `map_path:${(this._config &&
+          (this._config.map_path ||
+            this._config.location_path ||
+            this._config.map_url)) ||
+          ""}`
+      );
       return parts.join("|");
     }
 
@@ -2840,12 +2975,14 @@
         !["off", "unavailable", "unknown"].includes(climate.state);
 
       const locked = !!(lock && lock.state === "locked");
+      const chargingOn = isOn(charging);
       const vehicleStatus = deriveVehicleStatus({
         lock,
         charging,
         plugged,
         climateOn,
         vehicleStatus: vehicleUse,
+        power: chargePower,
       });
       const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
         locked,
@@ -2877,7 +3014,6 @@
       );
       if (hero.angle) this._activeAngle = hero.angle;
       const img = hero.url;
-      const chargingOn = isOn(charging);
       const chargeMode = chargingOn ? "charging" : plugged ? "plugged" : "idle";
       this.setAttribute("data-charge", chargeMode);
       const towardLimit = chargeProgressTowardLimit(soc, chargeLimit);
@@ -2904,6 +3040,28 @@
         this._els.socHeroValue,
         Number.isFinite(soc) ? String(Math.round(soc)) : "—"
       );
+      const limitRaw =
+        chargeLimit && !isUnavailable(chargeLimit)
+          ? Number(chargeLimit.state)
+          : NaN;
+      const showTarget =
+        (chargingOn || plugged) &&
+        Number.isFinite(limitRaw) &&
+        limitRaw > 0;
+      if (this._els.socTarget) {
+        if (showTarget) {
+          setText(this._els.socTargetValue, String(Math.round(limitRaw)));
+          this._els.socTarget.hidden = false;
+          if (this._els.socMetric) {
+            this._els.socMetric.title = "State of charge → charge limit";
+          }
+        } else {
+          this._els.socTarget.hidden = true;
+          if (this._els.socMetric) {
+            this._els.socMetric.title = "State of charge";
+          }
+        }
+      }
       setText(this._els.rangeValue, rangeValue);
       setText(this._els.rangeUnit, rangeUnit);
       setDisabled(this._els.socMetric, !this._entities.soc);
@@ -2919,10 +3077,10 @@
       // keep plug/charge visible underneath so it still "updates".
       if (this._els.chargeHint) {
         const primaryIsCharge =
-          vehicleStatus.text === "Charging" ||
-          vehicleStatus.text === "Plugged in";
+          vehicleStatus.kind === "charging" ||
+          vehicleStatus.kind === "plugged";
         const hint = chargingOn
-          ? "Charging"
+          ? formatChargingStatus(chargePower)
           : plugged
             ? "Plugged in"
             : "";
@@ -3113,18 +3271,48 @@
           if (!bodyEls) return;
           if (bodyEls.mapBadge) setText(bodyEls.mapBadge, label);
           const coords = locationCoords(location);
-          const mapUrl = staticMapUrl(coords);
-          if (mapUrl && bodyEls.mapImg) {
-            if (bodyEls.mapImg.dataset.src !== mapUrl) {
-              bodyEls.mapImg.dataset.src = mapUrl;
+          const embedUrl = osmEmbedUrl(coords);
+          const tileUrl = osmTileUrl(coords);
+          if (embedUrl && bodyEls.mapFrame) {
+            if (bodyEls.mapFrame.dataset.src !== embedUrl) {
+              bodyEls.mapFrame.dataset.src = embedUrl;
+              bodyEls.mapFrame.hidden = true;
+              if (bodyEls.mapImg) {
+                bodyEls.mapImg.hidden = true;
+                bodyEls.mapImg.removeAttribute("src");
+                delete bodyEls.mapImg.dataset.src;
+              }
+              if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+              bodyEls.mapFrame.src = embedUrl;
+              // Tile fallback if the embed stays blank (blocked / slow).
+              if (tileUrl && bodyEls.mapImg) {
+                window.setTimeout(() => {
+                  if (!bodyEls.mapFrame || !bodyEls.mapFrame.hidden) return;
+                  if (bodyEls.mapImg.dataset.src === tileUrl) return;
+                  bodyEls.mapImg.dataset.src = tileUrl;
+                  bodyEls.mapImg.src = tileUrl;
+                }, 1200);
+              }
+            }
+          } else {
+            if (bodyEls.mapFrame) {
+              bodyEls.mapFrame.removeAttribute("src");
+              delete bodyEls.mapFrame.dataset.src;
+              bodyEls.mapFrame.hidden = true;
+            }
+            if (tileUrl && bodyEls.mapImg) {
+              if (bodyEls.mapImg.dataset.src !== tileUrl) {
+                bodyEls.mapImg.dataset.src = tileUrl;
+                bodyEls.mapImg.hidden = true;
+                if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+                bodyEls.mapImg.src = tileUrl;
+              }
+            } else if (bodyEls.mapImg) {
+              bodyEls.mapImg.removeAttribute("src");
+              delete bodyEls.mapImg.dataset.src;
               bodyEls.mapImg.hidden = true;
               if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
-              bodyEls.mapImg.src = mapUrl;
             }
-          } else if (bodyEls.mapImg) {
-            bodyEls.mapImg.removeAttribute("src");
-            bodyEls.mapImg.hidden = true;
-            if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
           }
         }
       });
@@ -3268,9 +3456,13 @@
                 <option value="comet">Comet White</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Custom image URL (optional)</label>
-              <input id="image" style="width:100%;padding:8px;box-sizing:border-box;"
+              <input id="image" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.image || ""}"
                 placeholder="https://…/car.png or /local/deepal-s07.png" />
+              <label style="display:block;margin-bottom:6px;">Location tap path (optional)</label>
+              <input id="map_path" style="width:100%;padding:8px;box-sizing:border-box;"
+                value="${this._config.map_path || this._config.location_path || ""}"
+                placeholder="/dashboard-garage/0" />
             </div>
           `;
           const input = this.querySelector("#entity");
@@ -3288,6 +3480,7 @@
           const angle = this.querySelector("#angle");
           const background = this.querySelector("#background");
           const image = this.querySelector("#image");
+          const mapPath = this.querySelector("#map_path");
           const tiles = parseTiles(this._config);
           const slots = controlsToSlots(parseControls(this._config));
           layout.value =
@@ -3326,10 +3519,13 @@
               angle: angle.value,
               background: background.value,
               image: image.value.trim(),
+              map_path: mapPath.value.trim(),
             });
             delete this._config.wide;
             delete this._config.tile_left;
             delete this._config.tile_right;
+            delete this._config.location_path;
+            delete this._config.map_url;
             fireEvent(this, "config-changed", { config: this._config });
           };
           input.onchange = emit;
@@ -3347,6 +3543,7 @@
           angle.onchange = emit;
           background.onchange = emit;
           image.onchange = emit;
+          mapPath.onchange = emit;
         }
         return;
       }
@@ -3408,6 +3605,11 @@
         angle: this._config.angle || "sidefront",
         background: this._config.background || "soft",
         image: this._config.image || "",
+        map_path:
+          this._config.map_path ||
+          this._config.location_path ||
+          this._config.map_url ||
+          "",
       };
       this._form.schema = [
         {
@@ -3559,6 +3761,14 @@
         {
           name: "image",
           selector: { text: {} },
+        },
+        {
+          name: "map_path",
+          selector: {
+            text: {
+              type: "text",
+            },
+          },
         },
       ];
     }
