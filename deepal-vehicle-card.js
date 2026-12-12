@@ -5,7 +5,7 @@
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   name: Olive                            # optional title (defaults to HA device name)
- *   layout: standard | wide                # wide = double-width sections grid + side-by-side UI
+ *   layout: standard | wide                # standard = full column; wide = side-by-side controls
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, find]  # which control buttons to show
  *   tiles: [temperature, charge]           # bottom tiles: temperature | charge | location
@@ -30,7 +30,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.11.0";
+  const CARD_VERSION = "1.11.1";
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "find"];
   const DEFAULT_TILES = ["temperature", "charge"];
   const CONTROL_KEYS = ["lock", "windows", "boot", "find"];
@@ -255,6 +255,7 @@
   const STYLE = `
     :host {
       display: block;
+      width: 100%;
       position: relative;
       --deepal-bg: #f0f2f5;
       --deepal-bg-top: #eef5fb;
@@ -2013,21 +2014,16 @@
       return this._isWide() ? 6 : 8;
     }
 
-    /** Sections view: 6 cols default, 12 when layout: wide. */
+    /**
+     * Sections view: always fill the section column (like pre–grid-options).
+     * layout: wide only changes the internal side-by-side composition.
+     */
     getGridOptions() {
-      if (this._isWide()) {
-        return {
-          columns: 12,
-          rows: "auto",
-          min_columns: 6,
-          min_rows: 4,
-        };
-      }
       return {
-        columns: 6,
+        columns: "full",
         rows: "auto",
-        min_columns: 3,
-        min_rows: 5,
+        min_columns: 6,
+        min_rows: this._isWide() ? 4 : 5,
       };
     }
 
@@ -3110,8 +3106,8 @@
                 placeholder="Defaults to device name (e.g. Olive)" />
               <label style="display:block;margin-bottom:6px;">Layout</label>
               <select id="layout" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
-                <option value="standard">Standard (half width)</option>
-                <option value="wide">Wide (double width)</option>
+                <option value="standard">Standard (full column, stacked)</option>
+                <option value="wide">Wide (controls beside the car)</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Font</label>
               <select id="font" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
@@ -3344,8 +3340,14 @@
           selector: {
             select: {
               options: [
-                { value: "standard", label: "Standard (half width)" },
-                { value: "wide", label: "Wide (double width)" },
+                {
+                  value: "standard",
+                  label: "Standard (full column, stacked)",
+                },
+                {
+                  value: "wide",
+                  label: "Wide (controls beside the car)",
+                },
               ],
               mode: "dropdown",
             },

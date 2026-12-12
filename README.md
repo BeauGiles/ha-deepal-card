@@ -22,7 +22,7 @@ Shows state of charge + estimated range up top (tap either for more-info / histo
 type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
 name: Olive            # optional; defaults to the Home Assistant device name
-layout: wide           # optional; standard (half) or wide (double-width sections)
+layout: wide           # optional; standard = full column stacked, wide = controls beside car
 font: modern           # system | rounded | condensed | modern (or font_family: "…")
 controls:              # optional; default all four
   - lock
@@ -39,7 +39,7 @@ angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. The top-left title uses `name:` if set, otherwise the device name (e.g. Olive).
 
-In a **sections** dashboard, `layout: wide` defaults the card to **12 columns** (double the half-width `6`) and switches to a side-by-side layout (car left, controls right). You can still resize it in the UI.
+In a **sections** dashboard the card always fills the section column (`columns: full`), matching the pre-resize size. `layout: wide` keeps that full width and switches to a side-by-side layout (car left, controls + tiles right). You can still resize it in the UI.
 
 **Location tile** uses `device_tracker.*_location` (Home / Away / zone), shows a small map preview when GPS is available, and opens the tracker more-info map on tap.
 
