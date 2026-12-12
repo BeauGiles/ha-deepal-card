@@ -39,7 +39,15 @@ angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. The top-left title uses `name:` if set, otherwise the device name (e.g. Olive).
 
-In a **sections** dashboard the card always fills the section column (`columns: full`), matching the pre-resize size. `layout: wide` keeps that full width and switches to a side-by-side layout (car left, controls + tiles right). You can still resize it in the UI.
+In a **sections** dashboard the card fills the whole section (`grid_options.columns: full`), including double-width sections (`column_span: 2`). A plain `columns: 12` only fills half of those. `layout: wide` keeps that full width and switches to a side-by-side layout (car left, controls + tiles right).
+
+```yaml
+type: custom:deepal-vehicle-card
+entity: number.garage_olive_charge_limit
+layout: wide   # optional — controls beside the car
+grid_options:
+  columns: full
+```
 
 **Location tile** uses `device_tracker.*_location` (Home / Away / zone), shows a small map preview when GPS is available, and opens the tracker more-info map on tap.
 
