@@ -36,7 +36,7 @@ confirm_actions: true       # double-tap confirm for lock / windows / boot / cli
 show_range: true            # estimated range under SOC
 show_opening_status: true   # open doors / windows lines under the car
 show_alerts: true           # door / window / boot / tyre alert chips
-show_last_updated: false    # “Updated … ago” under the car (optional)
+show_last_updated: true     # “Updated … ago” only when telematics are >1 hour old
 tiles:                 # optional bottom tiles (max 2). Use [] for none (car + controls only)
   - temperature
   - location
@@ -91,9 +91,11 @@ Wix `/v1/fill/…` links are fine — the card strips them back to the raw trans
 | `background: garage` / `nebula` / `celestial` / `eclipse` / `lunar` / `sunset` / `cosmic` / `comet` | Paint studio washes |
 | `cycle_angle: false` | Keep **Camera angle** fixed; disable tap-to-cycle on the car image |
 
-Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell stays light (title / controls / tiles match the dashboard) with a darker hero stage behind the cutout so Cosmic Yellow (etc.) still looks intentional — not one black box on a white dashboard.
+Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell is HA-card-like with a soft centre tint and an edge fade (similar to the Sigenergy villa card), plus a light hero stage behind the cutout.
 
-With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard. The location tile shows the zone name only (e.g. `Home`); tap still follows `map_path`.
+With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
+
+`layout: wide` (default) puts controls beside the car on wide cards and stacks on phones. The location tile is map-first (zone badge only). `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**.
 
 ### Optional entity overrides
 
