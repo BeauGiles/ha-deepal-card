@@ -19,11 +19,13 @@
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
  *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
- *   background: soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
- *     soft (default) = app-like cool gradient (ignored when paint is set unless overridden)
+ *   background: auto | soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
+ *     auto (default) = paint studio wash when paint is set, otherwise soft
+ *     soft = cool app-like gradient (always, even with paint)
  *     flat = solid colour
  *     garage / paint names = dark studio washes from the S07 exterior palette
  *   angle: sidefront | side | sideback     # which cutout when paint/images has multiple
+ *   cycle_angle: true|false                # tap car to cycle angles (default true)
  *   image: https://... or /local/...png    # single cutout (overrides paint + entity image)
  *   images:                                # optional per-angle overrides
  *     sidefront: https://...
@@ -96,6 +98,7 @@
       theme: "Theme",
       paint: "Paint (cutout colour)",
       angle: "Camera angle",
+      cycle_angle: "Tap car to change angle",
       background: "Background",
       image: "Custom image URL (optional)",
       map_path: "Location tap path (optional dashboard)",
@@ -116,7 +119,24 @@
     if (schema.name === "show_control_labels") {
       return "Shows the next action under each button (e.g. Unlock, ⬇️ Windows).";
     }
+    if (schema.name === "angle") {
+      return "Starting / locked view when multiple cutouts are available.";
+    }
+    if (schema.name === "cycle_angle") {
+      return "Turn off to keep the camera angle fixed (use Camera angle above).";
+    }
+    if (schema.name === "background") {
+      return "Auto follows the paint wash. Soft is the cool app-style gradient.";
+    }
     return undefined;
+  }
+
+  function cycleAngleEnabled(config) {
+    if (!config) return true;
+    if (config.cycle_angle != null) return !!config.cycle_angle;
+    if (config.lock_angle != null) return !config.lock_angle;
+    if (config.tap_cycle_angle != null) return !!config.tap_cycle_angle;
+    return true;
   }
 
   function showTitle(config) {
@@ -220,6 +240,7 @@
   const OPEN_WARN_MS = 10 * 60 * 1000;
 
   const BACKGROUNDS = [
+    "auto",
     "soft",
     "flat",
     "garage",
@@ -493,6 +514,41 @@
         var(--deepal-bg-mid) 48%,
         var(--deepal-bg-bottom) 100%
       );
+    }
+
+    /* Soft = cool Deepal-app chrome (always distinct from paint studio washes). */
+    :host([data-background="soft"]) {
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 60% at 50% 12%,
+          rgba(255, 255, 255, 0.72) 0%,
+          rgba(255, 255, 255, 0) 62%
+        ),
+        linear-gradient(180deg, #e7eef6 0%, #f2f4f7 42%, #dbe3ec 100%);
+    }
+
+    :host([data-theme="dark"][data-background="soft"]) {
+      --deepal-card: #22262e;
+      --deepal-text: #f2f4f7;
+      --deepal-subtext: #9aa3ad;
+      --deepal-muted: #7a8490;
+      --deepal-border: #343b46;
+      --deepal-btn-bg: #2a303a;
+      --deepal-btn-hover: #3a4250;
+      --deepal-btn-active: #1c2027;
+      --deepal-ring-track: #343b46;
+      --deepal-power-ring: #343b46;
+      --deepal-power-outer: #2a303a;
+      --deepal-hero-placeholder: rgba(34, 38, 46, 0.85);
+      --deepal-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+      --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+      --deepal-wrap-bg:
+        radial-gradient(
+          90% 55% at 50% 16%,
+          rgba(110, 150, 190, 0.22) 0%,
+          rgba(110, 150, 190, 0) 68%
+        ),
+        linear-gradient(180deg, #1a232e 0%, #12171f 48%, #0a0d12 100%);
     }
 
     /* Flat solid fill instead of gradient */
@@ -2462,9 +2518,10 @@
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
-        background: "soft",
+        background: "auto",
         paint: "",
         angle: "sidefront",
+        cycle_angle: true,
         image: "",
         grid_options: { ...FULL_GRID_OPTIONS },
       };
@@ -2488,9 +2545,10 @@
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
-        background: "soft",
+        background: "auto",
         paint: "",
         angle: "sidefront",
+        cycle_angle: true,
         image: "",
         ...config,
       };
@@ -2590,15 +2648,16 @@
     }
 
     _backgroundMode() {
-      const value = ((this._config && this._config.background) || "soft")
+      const raw = ((this._config && this._config.background) || "auto")
         .toString()
         .toLowerCase()
         .trim();
+      const value = !raw || raw === "default" ? "auto" : raw;
       const paint = paintSpec(this._config);
-      // Paint drives the studio wash unless the user picked a non-default background.
-      if (paint && (!this._config.background || value === "soft")) {
-        return paint.background;
+      if (value === "auto") {
+        return paint && paint.background ? paint.background : "soft";
       }
+      if (value === "soft") return "soft";
       return BACKGROUNDS.includes(value) ? value : "soft";
     }
 
@@ -3301,6 +3360,7 @@
     }
 
     _cycleHeroAngle() {
+      if (!cycleAngleEnabled(this._config)) return;
       const angles = availableAngles(this._config);
       if (angles.length < 2) return;
       const current = resolveAngle(this._config, this._activeAngle);
@@ -3406,6 +3466,7 @@
       parts.push(`background:${this._backgroundMode()}`);
       parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
       parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
+      parts.push(`cycle_angle:${cycleAngleEnabled(this._config) ? "1" : "0"}`);
       parts.push(`image:${(this._config && this._config.image) || ""}`);
       parts.push(`show_title:${showTitle(this._config) ? "1" : "0"}`);
       parts.push(`name:${this._cardTitle()}`);
@@ -3641,9 +3702,10 @@
       ]);
 
       if (this._els.hero) {
-        this._els.hero.classList.toggle("cycle", hero.angles.length > 1);
-        this._els.hero.title =
-          hero.angles.length > 1 ? "Tap to change angle" : "";
+        const canCycle =
+          cycleAngleEnabled(this._config) && hero.angles.length > 1;
+        this._els.hero.classList.toggle("cycle", canCycle);
+        this._els.hero.title = canCycle ? "Tap to change angle" : "";
       }
 
       this._setHeroImage(img || null);
@@ -3917,9 +3979,10 @@
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
-        background: "soft",
+        background: "auto",
         paint: "",
         angle: "sidefront",
+        cycle_angle: true,
         image: "",
         ...config,
       };
@@ -4053,14 +4116,19 @@
                 <option value="comet">Comet White</option>
                 <option value="celestial">Celestial Blue</option>
               </select>
-              <label style="display:block;margin-bottom:6px;">Angle</label>
+              <label style="display:block;margin-bottom:6px;">Camera angle</label>
               <select id="angle" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="sidefront">Side front</option>
                 <option value="side">Side</option>
                 <option value="sideback">Side back</option>
               </select>
+              <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+                <input id="cycle_angle" type="checkbox" />
+                Tap car to change angle
+              </label>
               <label style="display:block;margin-bottom:6px;">Background</label>
               <select id="background" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="auto">Auto (follow paint wash)</option>
                 <option value="soft">Soft gradient (app-like)</option>
                 <option value="flat">Flat</option>
                 <option value="garage">Garage / Nebula Green</option>
@@ -4096,6 +4164,7 @@
           const paint = this.querySelector("#paint");
           const angle = this.querySelector("#angle");
           const background = this.querySelector("#background");
+          const cycleAngle = this.querySelector("#cycle_angle");
           const image = this.querySelector("#image");
           const mapPath = this.querySelector("#map_path");
           const tiles = parseTiles(this._config);
@@ -4120,7 +4189,8 @@
           theme.value = this._config.theme || "auto";
           paint.value = this._config.paint || "";
           angle.value = this._config.angle || "sidefront";
-          background.value = this._config.background || "soft";
+          if (cycleAngle) cycleAngle.checked = cycleAngleEnabled(this._config);
+          background.value = this._config.background || "auto";
           const emit = () => {
             const nextControls = slotsToControls([
               control1.value,
@@ -4140,6 +4210,7 @@
               theme: theme.value,
               paint: paint.value,
               angle: angle.value,
+              cycle_angle: cycleAngle ? !!cycleAngle.checked : true,
               background: background.value,
               image: image.value.trim(),
               map_path: mapPath.value.trim(),
@@ -4164,6 +4235,7 @@
           theme.onchange = emit;
           paint.onchange = emit;
           angle.onchange = emit;
+          if (cycleAngle) cycleAngle.onchange = emit;
           background.onchange = emit;
           image.onchange = emit;
           mapPath.onchange = emit;
@@ -4243,7 +4315,8 @@
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
-        background: this._config.background || "soft",
+        cycle_angle: cycleAngleEnabled(this._config),
+        background: this._config.background || "auto",
         image: this._config.image || "",
         map_path:
           this._config.map_path ||
@@ -4317,11 +4390,22 @@
               },
             },
             {
+              name: "cycle_angle",
+              selector: { boolean: {} },
+            },
+            {
               name: "background",
               selector: {
                 select: {
                   options: [
-                    { value: "soft", label: "Soft gradient (app-like)" },
+                    {
+                      value: "auto",
+                      label: "Auto (follow paint wash)",
+                    },
+                    {
+                      value: "soft",
+                      label: "Soft gradient (app-like)",
+                    },
                     { value: "flat", label: "Flat" },
                     { value: "garage", label: "Garage / Nebula Green" },
                     { value: "nebula", label: "Nebula Green" },
