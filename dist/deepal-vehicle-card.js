@@ -11,6 +11,11 @@
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
  *   show_control_labels: true|false          # short labels under each control button
+ *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel
+ *   show_range: true|false                   # estimated range under SOC (default true)
+ *   show_opening_status: true|false          # open door/window lines under the car
+ *   show_alerts: true|false                  # door/window/boot/tyre alert chips
+ *   show_last_updated: true|false            # "Updated …" under the car (default false)
  *   tiles: [temperature, charge]             # info: temperature|charge|location
  *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel
  *                                            # use [] / both None for car + controls only
@@ -38,7 +43,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.17.0";
+  const CARD_VERSION = "1.17.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -95,6 +100,11 @@
       control_4: "Control 4",
       show_controls_title: "Show “Vehicle control” heading",
       show_control_labels: "Show labels under buttons",
+      confirm_actions: "Confirm lock / windows / boot / climate",
+      show_range: "Show estimated range",
+      show_opening_status: "Show open doors / windows lines",
+      show_alerts: "Show alert icons",
+      show_last_updated: "Show last updated",
       theme: "Theme",
       paint: "Paint (cutout colour)",
       angle: "Camera angle",
@@ -128,6 +138,21 @@
     if (schema.name === "background") {
       return "Auto follows the paint wash. Soft is the cool app-style gradient.";
     }
+    if (schema.name === "confirm_actions") {
+      return "Require a second tap within a few seconds for lock, windows, boot, climate, and wheel heat.";
+    }
+    if (schema.name === "show_range") {
+      return "Range line under the state of charge.";
+    }
+    if (schema.name === "show_opening_status") {
+      return "Lists open doors / boot / windows under the car.";
+    }
+    if (schema.name === "show_alerts") {
+      return "Corner chips for open doors, windows, boot, or low tyre pressure.";
+    }
+    if (schema.name === "show_last_updated") {
+      return "Small “Updated …” line under the car when telematics may be stale.";
+    }
     return undefined;
   }
 
@@ -139,19 +164,71 @@
     return true;
   }
 
+  function configFlag(config, key, defaultValue) {
+    if (!config || config[key] == null) return defaultValue;
+    return !!config[key];
+  }
+
   function showTitle(config) {
-    if (!config || config.show_title == null) return true;
-    return !!config.show_title;
+    return configFlag(config, "show_title", true);
   }
 
   function showControlsTitle(config) {
-    if (!config || config.show_controls_title == null) return true;
-    return !!config.show_controls_title;
+    return configFlag(config, "show_controls_title", true);
   }
 
   function showControlLabels(config) {
-    if (!config || config.show_control_labels == null) return false;
-    return !!config.show_control_labels;
+    return configFlag(config, "show_control_labels", false);
+  }
+
+  function confirmActions(config) {
+    return configFlag(config, "confirm_actions", true);
+  }
+
+  function showRange(config) {
+    return configFlag(config, "show_range", true);
+  }
+
+  function showOpeningStatus(config) {
+    return configFlag(config, "show_opening_status", true);
+  }
+
+  function showAlerts(config) {
+    return configFlag(config, "show_alerts", true);
+  }
+
+  function showLastUpdated(config) {
+    return configFlag(config, "show_last_updated", false);
+  }
+
+  function formatRelativeUpdated(isoOrState) {
+    let ms = NaN;
+    if (typeof isoOrState === "string") {
+      ms = Date.parse(isoOrState);
+    } else if (isoOrState && typeof isoOrState === "object") {
+      const raw = isoOrState.state;
+      const asNum = Number(raw);
+      if (Number.isFinite(asNum) && asNum > 1e11) {
+        ms = asNum;
+      } else if (Number.isFinite(asNum) && asNum > 1e9 && asNum < 1e11) {
+        ms = asNum * 1000;
+      } else {
+        ms = Date.parse(String(raw || ""));
+      }
+      if (!Number.isFinite(ms) && isoOrState.last_updated) {
+        ms = Date.parse(isoOrState.last_updated);
+      }
+    }
+    if (!Number.isFinite(ms)) return "";
+    const ago = Math.max(0, Date.now() - ms);
+    const sec = Math.floor(ago / 1000);
+    if (sec < 45) return "Updated just now";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `Updated ${min} min ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 48) return `Updated ${hr} h ago`;
+    const day = Math.floor(hr / 24);
+    return `Updated ${day} d ago`;
   }
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "lights"];
   const DEFAULT_TILES = ["temperature", "charge"];
@@ -1357,6 +1434,23 @@
 
     .vehicle-status.attention {
       color: var(--deepal-accent);
+    }
+
+    .last-updated {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: var(--deepal-muted);
+      line-height: 1.3;
+    }
+
+    .last-updated[hidden] {
+      display: none !important;
+    }
+
+    .range-metric[hidden] {
+      display: none !important;
     }
 
     .opening-status {
@@ -2875,6 +2969,7 @@
               <div class="charge-hint" hidden></div>
               <div class="opening-status door-openings" hidden></div>
               <div class="opening-status window-openings" hidden></div>
+              <div class="last-updated" hidden></div>
             </div>
             <div class="alert-icons">
               <button type="button" class="alert-icon" data-alert="door" hidden title="Door open">
@@ -2965,6 +3060,7 @@
         chargeHint: root.querySelector(".charge-hint"),
         doorOpenings: root.querySelector(".door-openings"),
         windowOpenings: root.querySelector(".window-openings"),
+        lastUpdated: root.querySelector(".last-updated"),
         alertDoor: root.querySelector('[data-alert="door"]'),
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
@@ -3177,6 +3273,7 @@
 
     /** First tap arms; second tap within CONFIRM_MS returns true. */
     _confirm(key, label) {
+      if (!confirmActions(this._config)) return true;
       if (this._armed === key) {
         this._disarm();
         return true;
@@ -3191,6 +3288,15 @@
       if (btn) btn.classList.add("armed");
       this._armTimer = setTimeout(() => this._disarm(), CONFIRM_MS);
       return false;
+    }
+
+    _scheduleLastUpdatedRefresh() {
+      clearTimeout(this._lastUpdatedTimer);
+      if (!showLastUpdated(this._config)) return;
+      this._lastUpdatedTimer = setTimeout(() => {
+        this._lastSignature = "";
+        this._update();
+      }, 30000);
     }
 
     _runAction(key) {
@@ -3479,6 +3585,15 @@
       parts.push(
         `control_labels:${showControlLabels(this._config) ? "1" : "0"}`
       );
+      parts.push(`confirm:${confirmActions(this._config) ? "1" : "0"}`);
+      parts.push(`show_range:${showRange(this._config) ? "1" : "0"}`);
+      parts.push(
+        `show_openings:${showOpeningStatus(this._config) ? "1" : "0"}`
+      );
+      parts.push(`show_alerts:${showAlerts(this._config) ? "1" : "0"}`);
+      parts.push(
+        `show_updated:${showLastUpdated(this._config) ? "1" : "0"}`
+      );
       parts.push(`tiles:${parseTiles(this._config).join(",")}`);
       parts.push(
         `map_path:${(this._config &&
@@ -3627,6 +3742,9 @@
       setText(this._els.rangeUnit, rangeUnit);
       setDisabled(this._els.socMetric, !this._entities.soc);
       setDisabled(this._els.rangeMetric, !this._entities.range);
+      if (this._els.rangeMetric) {
+        this._els.rangeMetric.hidden = !showRange(this._config);
+      }
       setText(this._els.vehicleStatus, vehicleStatus.text);
       if (this._els.vehicleStatus) {
         this._els.vehicleStatus.classList.toggle(
@@ -3665,15 +3783,24 @@
           el.classList.remove("attention");
         }
       };
-      applyOpeningLine(this._els.doorOpenings, openingStatus.doors);
-      applyOpeningLine(this._els.windowOpenings, openingStatus.windows);
+      if (showOpeningStatus(this._config)) {
+        applyOpeningLine(this._els.doorOpenings, openingStatus.doors);
+        applyOpeningLine(this._els.windowOpenings, openingStatus.windows);
+      } else {
+        applyOpeningLine(this._els.doorOpenings, null);
+        applyOpeningLine(this._els.windowOpenings, null);
+      }
 
       // Alert chips only after the opening has been open a while (or door-like
       // on a locked car). The secondary status line shows openings immediately.
-      const showDoor = openingWarns(anyDoor, { locked, doorLike: true });
-      const showWindow = openingWarns(anyWindow, { locked, doorLike: false });
-      const showBoot = openingWarns(boot, { locked, doorLike: true });
-      const showTire = isOn(tireWarn);
+      const alertsOn = showAlerts(this._config);
+      const showDoor =
+        alertsOn && openingWarns(anyDoor, { locked, doorLike: true });
+      const showWindow =
+        alertsOn && openingWarns(anyWindow, { locked, doorLike: false });
+      const showBoot =
+        alertsOn && openingWarns(boot, { locked, doorLike: true });
+      const showTire = alertsOn && isOn(tireWarn);
       if (this._els.alertDoor) this._els.alertDoor.hidden = !showDoor;
       if (this._els.alertWindow) this._els.alertWindow.hidden = !showWindow;
       if (this._els.alertBoot) this._els.alertBoot.hidden = !showBoot;
@@ -3684,6 +3811,29 @@
           "show",
           showDoor || showWindow || showBoot || showTire
         );
+      }
+
+      if (this._els.lastUpdated) {
+        if (showLastUpdated(this._config)) {
+          const updatedState =
+            stateObj(this._hass, this._entities.lastUpdated) ||
+            rangeState ||
+            socState ||
+            lock;
+          const label = formatRelativeUpdated(updatedState);
+          if (label) {
+            setText(this._els.lastUpdated, label);
+            this._els.lastUpdated.hidden = false;
+          } else {
+            setText(this._els.lastUpdated, "");
+            this._els.lastUpdated.hidden = true;
+          }
+          this._scheduleLastUpdatedRefresh();
+        } else {
+          setText(this._els.lastUpdated, "");
+          this._els.lastUpdated.hidden = true;
+          clearTimeout(this._lastUpdatedTimer);
+        }
       }
       this._scheduleOpenWarnRefresh([
         anyDoor,
@@ -4312,6 +4462,11 @@
         control_4: slots[3] || "",
         show_controls_title: showControlsTitle(this._config),
         show_control_labels: showControlLabels(this._config),
+        confirm_actions: confirmActions(this._config),
+        show_range: showRange(this._config),
+        show_opening_status: showOpeningStatus(this._config),
+        show_alerts: showAlerts(this._config),
+        show_last_updated: showLastUpdated(this._config),
         theme: this._config.theme || "auto",
         paint: this._config.paint || "",
         angle: this._config.angle || "sidefront",
@@ -4466,6 +4621,22 @@
                 },
               },
             },
+            {
+              name: "show_range",
+              selector: { boolean: {} },
+            },
+            {
+              name: "show_opening_status",
+              selector: { boolean: {} },
+            },
+            {
+              name: "show_alerts",
+              selector: { boolean: {} },
+            },
+            {
+              name: "show_last_updated",
+              selector: { boolean: {} },
+            },
           ],
         },
         {
@@ -4482,6 +4653,10 @@
             },
             {
               name: "show_control_labels",
+              selector: { boolean: {} },
+            },
+            {
+              name: "confirm_actions",
               selector: { boolean: {} },
             },
             {

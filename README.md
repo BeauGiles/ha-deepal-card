@@ -32,6 +32,11 @@ controls:              # optional; up to 4 of the actions below
   - lights
 show_controls_title: true   # “Vehicle control” heading above the buttons
 show_control_labels: false  # next-action labels under buttons (Unlock, ⬇️ Windows, …)
+confirm_actions: true       # double-tap confirm for lock / windows / boot / climate / wheel
+show_range: true            # estimated range under SOC
+show_opening_status: true   # open doors / windows lines under the car
+show_alerts: true           # door / window / boot / tyre alert chips
+show_last_updated: false    # “Updated … ago” under the car (optional)
 tiles:                 # optional bottom tiles (max 2). Use [] for none (car + controls only)
   - temperature
   - location
