@@ -37,8 +37,10 @@ tiles:                 # optional bottom tiles (max 2). Use [] for none (car + c
   - location
 map_path: /dashboard-garage/0   # optional; location tile navigates here on tap
 theme: dark
-paint: cosmic          # Cosmic Yellow cutouts + matching studio wash
-angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
+paint: cosmic          # Cosmic Yellow cutouts (+ matching wash when background: auto)
+angle: sidefront       # sidefront | side | sideback
+cycle_angle: true      # false locks the camera angle (no tap-to-cycle)
+background: auto       # auto = paint wash; soft = cool app gradient; or a studio colour
 ```
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Olive). Set `show_title: false` to hide it entirely.
@@ -78,11 +80,11 @@ Wix `/v1/fill/…` links are fine — the card strips them back to the raw trans
 | --- | --- |
 | `theme: auto` | Follow Home Assistant dark mode |
 | `theme: light` / `dark` | Force chrome colours |
-| `background: soft` | Cool app-like gradient (default when no paint) |
+| `background: auto` | Follow paint studio wash when paint is set, otherwise soft (default) |
+| `background: soft` | Cool app-like gradient (always — even with paint) |
 | `background: flat` | Solid fill |
 | `background: garage` / `nebula` / `celestial` / `eclipse` / `lunar` / `sunset` / `cosmic` / `comet` | Studio washes |
-
-With `paint:` set, the matching wash is used unless you pick a non-`soft` `background:`.
+| `cycle_angle: false` | Keep **Camera angle** fixed; disable tap-to-cycle on the car image |
 
 ### Optional entity overrides
 
