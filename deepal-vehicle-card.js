@@ -6,7 +6,7 @@
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   show_title: true|false                   # show the card title (default true)
  *   name: Olive                            # optional title text (blank = HA device name)
- *   layout: standard | wide                # standard = full column; wide = side-by-side controls
+ *   layout: standard | wide                # wide = side-by-side; stacks automatically when narrow
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
@@ -36,7 +36,10 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.16.1";
+  const CARD_VERSION = "1.17.0";
+
+  /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
+  const WIDE_MIN_WIDTH = 720;
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -692,6 +695,47 @@
 
     :host([data-layout="wide"]) .status-stack {
       margin-bottom: 4px;
+    }
+
+    /* Wide → stacked when the card itself is narrow (phone / tight column). */
+    :host([data-layout="wide"][data-narrow]) .wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      align-items: stretch;
+      min-height: 500px;
+      padding: 18px 16px 16px;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .visual-pane {
+      justify-content: flex-start;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .action-pane {
+      justify-content: flex-start;
+      gap: 0;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .hero {
+      margin-left: 0;
+      margin-right: 0;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .hero img {
+      width: 118%;
+      max-height: 280px;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .controls {
+      margin-bottom: 12px;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .tiles {
+      flex: 0 1 auto;
+    }
+
+    :host([data-layout="wide"][data-narrow]) .status-stack {
+      margin-bottom: 10px;
     }
 
     .wrap::before {
@@ -2374,6 +2418,39 @@
       this._activeAngle = null;
       this._lastSignature = "";
       this._els = {};
+      this._narrow = null;
+      this._resizeObserver = null;
+    }
+
+    disconnectedCallback() {
+      if (this._resizeObserver) {
+        this._resizeObserver.disconnect();
+        this._resizeObserver = null;
+      }
+    }
+
+    _observeWidth() {
+      if (this._resizeObserver || typeof ResizeObserver === "undefined") {
+        this._syncNarrow(this.clientWidth || 0);
+        return;
+      }
+      this._resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries && entries[0];
+        const width =
+          (entry && entry.contentRect && entry.contentRect.width) ||
+          this.clientWidth ||
+          0;
+        this._syncNarrow(width);
+      });
+      this._resizeObserver.observe(this);
+      this._syncNarrow(this.clientWidth || 0);
+    }
+
+    _syncNarrow(width) {
+      const narrow = width > 0 && width < WIDE_MIN_WIDTH;
+      if (this._narrow === narrow) return;
+      this._narrow = narrow;
+      this.toggleAttribute("data-narrow", narrow);
     }
 
     static getStubConfig() {
@@ -2861,6 +2938,7 @@
       this._bindHeroImage();
       this._renderTileShells();
       this._applyControlVisibility();
+      this._observeWidth();
       this._domReady = true;
     }
 
@@ -3871,7 +3949,7 @@
               <label style="display:block;margin-bottom:6px;">Layout</label>
               <select id="layout" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="standard">Standard (full column, stacked)</option>
-                <option value="wide">Wide (controls beside the car)</option>
+                <option value="wide">Wide (beside on desktop; stacks on phone)</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Font</label>
               <select id="font" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
@@ -4283,7 +4361,7 @@
                     },
                     {
                       value: "wide",
-                      label: "Wide (controls beside the car)",
+                      label: "Wide (beside on desktop; stacks on phone)",
                     },
                   ],
                   mode: "dropdown",

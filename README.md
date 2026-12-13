@@ -23,7 +23,7 @@ type: custom:deepal-vehicle-card
 entity: sensor.my_car_estimated_range
 show_title: true       # false hides the title completely
 name: Olive            # optional title text; blank uses the HA device name
-layout: wide           # optional; standard = full column stacked, wide = controls beside car
+layout: wide           # optional; side-by-side on wide cards, stacks on phones / narrow columns
 font: modern           # system | rounded | condensed | modern (or font_family: "…")
 controls:              # optional; up to 4 of the actions below
   - lock
@@ -45,7 +45,7 @@ angle: sidefront       # sidefront | side | sideback (tap hero to cycle)
 
 When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`), and the status under the car shows **Charging · 9.9 kW** when power is available.
 
-In a **sections** dashboard the card fills the whole section (`grid_options.columns: full`), including double-width sections (`column_span: 2`). A plain `columns: 12` only fills half of those. `layout: wide` keeps that full width and switches to a side-by-side layout (car left, controls + tiles right).
+In a **sections** dashboard the card fills the whole section (`grid_options.columns: full`), including double-width sections (`column_span: 2`). A plain `columns: 12` only fills half of those. `layout: wide` uses a side-by-side layout (car left, controls + tiles right) when the card is wide enough; on phones or narrow columns it automatically stacks like **standard**.
 
 ```yaml
 type: custom:deepal-vehicle-card
