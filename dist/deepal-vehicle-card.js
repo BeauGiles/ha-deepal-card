@@ -7,7 +7,7 @@
  *   show_title: true|false                   # show the card title (default true)
  *   name: Olive                            # optional title text (blank = HA device name)
  *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
- *   density: comfortable | compact         # compact = tighter padding / shorter card
+ *   density: comfortable | compact         # default compact = tighter padding / shorter card
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
@@ -45,7 +45,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.4";
+  const CARD_VERSION = "1.18.5";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -214,11 +214,11 @@
   }
 
   function densityMode(config) {
-    const raw = ((config && config.density) || "comfortable")
+    const raw = ((config && config.density) || "compact")
       .toString()
       .toLowerCase()
       .trim();
-    return raw === "compact" ? "compact" : "comfortable";
+    return raw === "comfortable" ? "comfortable" : "compact";
   }
 
   const LAST_UPDATED_MIN_MS = Date.UTC(2000, 0, 1);
@@ -1942,6 +1942,14 @@
       color: #fff;
     }
 
+    .ctrl-btn.muted {
+      opacity: 0.55;
+    }
+
+    .ctrl-btn.muted:hover {
+      opacity: 0.8;
+    }
+
     .ctrl-btn.armed {
       border-color: var(--deepal-accent);
       box-shadow: 0 0 0 2px rgba(78, 217, 194, 0.35);
@@ -2758,6 +2766,18 @@
     return out;
   }
 
+  /** While plugged/charging, show charge instead of the location map tile. */
+  function resolveActiveTiles(config, { plugged = false, charging = false } = {}) {
+    const base = parseTiles(config);
+    if (!(plugged || charging)) return base;
+    const out = [];
+    for (const tile of base) {
+      const next = tile === "location" ? "charge" : tile;
+      if (!out.includes(next)) out.push(next);
+    }
+    return out.slice(0, 2);
+  }
+
   function resolveFontFamily(config) {
     if (!config) return FONT_PRESETS.system;
     if (typeof config.font_family === "string" && config.font_family.trim()) {
@@ -2940,7 +2960,7 @@
         entity: "",
         name: "",
         layout: "wide",
-        density: "comfortable",
+        density: "compact",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -2968,7 +2988,7 @@
       this._config = {
         name: "",
         layout: "wide",
-        density: "comfortable",
+        density: "compact",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -3230,8 +3250,8 @@
       return null;
     }
 
-    _renderTileShells() {
-      const types = parseTiles(this._config);
+    _renderTileShells({ plugged = false, charging = false } = {}) {
+      const types = resolveActiveTiles(this._config, { plugged, charging });
       this._tileTypes = types;
       if (this._els.tilesRow) {
         this._els.tilesRow.hidden = types.length === 0;
@@ -4245,11 +4265,12 @@
             this._busy === this._entities.windowsLower ||
             this._busy === this._entities.windowsRaise,
           on: windowsOpen,
+          muted: !windowsOpen,
           icon: windowsOpen
             ? "mdi:window-open-variant"
             : "mdi:window-closed-variant",
           label: windowsOpen ? "Open" : "Closed",
-          action: windowsOpen ? "⬆️ Windows" : "⬇️ Windows",
+          action: windowsOpen ? "⬆️ Windows" : "Windows",
         },
         boot: {
           disabled: !(this._entities.bootOpen || this._entities.bootClose),
@@ -4309,6 +4330,7 @@
         setBusy(btn, st.busy);
         btn.classList.toggle("on", !!st.on);
         btn.classList.toggle("attention", !!st.attention);
+        btn.classList.toggle("muted", !!st.muted);
         if (icon && st.icon) setIcon(icon, st.icon);
         const caption = btn.querySelector(".ctrl-label");
         const actionLabel = this._controlCaption(key, st);
@@ -4317,7 +4339,7 @@
       }
 
       this._applyControlVisibility();
-      this._renderTileShells();
+      this._renderTileShells({ plugged, charging: chargingOn });
       this._updateTiles({
         insideTemp,
         climateOn,
@@ -4504,7 +4526,7 @@
       this._config = {
         name: "",
         layout: "wide",
-        density: "comfortable",
+        density: "compact",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
