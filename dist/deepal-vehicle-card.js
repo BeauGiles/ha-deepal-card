@@ -45,7 +45,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.3";
+  const CARD_VERSION = "1.18.4";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -221,19 +221,43 @@
     return raw === "compact" ? "compact" : "comfortable";
   }
 
+  const LAST_UPDATED_MIN_MS = Date.UTC(2000, 0, 1);
+
+  function sanitizeTimestampMs(ms) {
+    if (!Number.isFinite(ms)) return NaN;
+    if (ms < LAST_UPDATED_MIN_MS || ms > Date.now() + 86400000) return NaN;
+    return ms;
+  }
+
+  /**
+   * Parse a sensor state that is itself a timestamp (ISO or unix).
+   * Never Date.parse bare numbers like range "420" — that becomes year 420.
+   */
+  function parseTimestampValue(raw) {
+    if (raw == null || raw === "") return NaN;
+    const str = String(raw).trim();
+    if (!str || str === "unknown" || str === "unavailable") return NaN;
+    const asNum = Number(str);
+    if (Number.isFinite(asNum)) {
+      if (asNum > 1e12) return sanitizeTimestampMs(asNum); // ms
+      if (asNum > 1e9) return sanitizeTimestampMs(asNum * 1000); // seconds
+      return NaN; // SOC / range / etc.
+    }
+    if (/^\d+(\.\d+)?$/.test(str)) return NaN;
+    return sanitizeTimestampMs(Date.parse(str));
+  }
+
   /** Epoch ms for a last-updated sensor/state, or NaN. */
   function lastUpdatedMs(isoOrState) {
-    if (typeof isoOrState === "string") return Date.parse(isoOrState);
+    if (typeof isoOrState === "string") return parseTimestampValue(isoOrState);
     if (!isoOrState || typeof isoOrState !== "object") return NaN;
-    const raw = isoOrState.state;
-    const asNum = Number(raw);
-    if (Number.isFinite(asNum) && asNum > 1e11) return asNum;
-    if (Number.isFinite(asNum) && asNum > 1e9 && asNum < 1e11) return asNum * 1000;
-    let ms = Date.parse(String(raw || ""));
-    if (!Number.isFinite(ms) && isoOrState.last_updated) {
-      ms = Date.parse(isoOrState.last_updated);
-    }
-    return ms;
+    const fromState = parseTimestampValue(isoOrState.state);
+    if (Number.isFinite(fromState)) return fromState;
+    const fromUpdated = sanitizeTimestampMs(
+      Date.parse(isoOrState.last_updated || "")
+    );
+    if (Number.isFinite(fromUpdated)) return fromUpdated;
+    return sanitizeTimestampMs(Date.parse(isoOrState.last_changed || ""));
   }
 
   /** Relative luminance 0–1 from a CSS colour, or null if unparsable. */
@@ -298,6 +322,7 @@
     const hr = Math.floor(min / 60);
     if (hr < 48) return `Updated ${hr} h ago`;
     const day = Math.floor(hr / 24);
+    if (day > 365) return "Updated over a year ago";
     return `Updated ${day} d ago`;
   }
   const DEFAULT_CONTROLS = ["lock", "windows", "boot", "lights"];
@@ -1391,10 +1416,6 @@
       font: inherit;
       border-radius: 8px;
       transition: opacity 0.15s ease;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      max-width: 100%;
     }
 
     .metric-btn:focus-visible {
@@ -1409,31 +1430,6 @@
     .metric-btn[disabled] {
       cursor: default;
       opacity: 1;
-    }
-
-    .metric-btn[disabled] .metric-affordance {
-      display: none;
-    }
-
-    .metric-affordance {
-      flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--deepal-muted);
-      opacity: 0.55;
-      align-self: center;
-    }
-
-    .metric-affordance ha-icon {
-      --mdc-icon-size: 18px;
-      width: 18px;
-      height: 18px;
-    }
-
-    .soc-metric .metric-affordance {
-      align-self: flex-start;
-      margin-top: 0.55em;
     }
 
     .soc-hero {
@@ -3304,7 +3300,7 @@
           <div class="visual-pane">
             <div class="metrics">
               <div class="card-title" hidden></div>
-              <button type="button" class="metric-btn soc-metric" title="Tap for state of charge history">
+              <button type="button" class="metric-btn soc-metric" title="State of charge">
                 <div class="soc-hero">
                   <span class="soc-current">
                     <span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span>
@@ -3314,19 +3310,13 @@
                     <span class="soc-target-value">—</span><span class="soc-target-unit">%</span>
                   </span>
                 </div>
-                <span class="metric-affordance" aria-hidden="true">
-                  <ha-icon icon="mdi:chevron-right"></ha-icon>
-                </span>
               </button>
-              <button type="button" class="metric-btn range-metric" title="Tap for range history">
+              <button type="button" class="metric-btn range-metric" title="Estimated range">
                 <div class="range-line">
                   <span class="range-bolt">⚡︎</span>
                   <span class="range-value">—</span>
                   <span class="range-unit">km</span>
                 </div>
-                <span class="metric-affordance" aria-hidden="true">
-                  <ha-icon icon="mdi:chevron-right"></ha-icon>
-                </span>
               </button>
             </div>
 
