@@ -3057,6 +3057,9 @@
         this._resizeObserver.disconnect();
         this._resizeObserver = null;
       }
+      clearTimeout(this._garageAgeTimer);
+      clearTimeout(this._lastUpdatedTimer);
+      clearTimeout(this._openWarnTimer);
     }
 
     _observeWidth() {
