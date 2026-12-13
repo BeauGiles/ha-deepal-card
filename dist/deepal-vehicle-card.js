@@ -17,10 +17,11 @@
  *   show_opening_status: true|false          # open door/window lines under the car
  *   show_alerts: true|false                  # door/window/boot/tyre alert chips
  *   show_last_updated: true|false            # “Updated …” only when data is >1h old (default true)
- *   tiles: [temperature, charge]             # info: temperature|charge|location
+ *   tiles: [temperature, charge]             # info: temperature|charge|location|garage
  *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel
  *                                            # use [] / both None for car + controls only
  *   map_path: /dashboard-garage/0            # optional: location tile tap navigates here
+ *   garage_entity: cover.garage_door         # optional: when home, map swaps to this cover
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
@@ -41,11 +42,12 @@
  *   entities:                              # optional entity overrides
  *     range: sensor.xxx
  *     soc: sensor.xxx
+ *     garage: cover.xxx
  *     ...
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.5";
+  const CARD_VERSION = "1.18.6";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -118,6 +120,7 @@
       background: "Background",
       image: "Custom image URL (optional)",
       map_path: "Location tap path (optional dashboard)",
+      garage_entity: "Garage door (when home)",
     };
     return labels[schema.name] || schema.name;
   }
@@ -125,6 +128,12 @@
   function editorHelper(schema) {
     if (schema.name === "show_title") {
       return "Turn off to hide the card title completely.";
+    }
+    if (schema.name === "garage_entity") {
+      return "When the car is Home and a location tile is shown, swap the map for open/close controls for this cover.";
+    }
+    if (schema.name === "map_path") {
+      return "Optional. Tap the location map to open this dashboard path instead of tracker more-info.";
     }
     if (schema.name === "name") {
       return "Optional. Leave blank to use the Home Assistant device name (e.g. Olive).";
@@ -348,13 +357,14 @@
     { value: "", label: "None" },
   ];
   const CONTROL_OPTIONS = ACTION_OPTIONS;
-  const INFO_TILE_TYPES = ["temperature", "charge", "location"];
+  const INFO_TILE_TYPES = ["temperature", "charge", "location", "garage"];
   const TILE_TYPES = [...INFO_TILE_TYPES, ...ACTION_KEYS];
   const TILE_OPTIONS = [
     { value: "", label: "None" },
     { value: "temperature", label: "Temperature (cabin)" },
     { value: "charge", label: "Charge (power, ETA, limit)" },
     { value: "location", label: "Location / map" },
+    { value: "garage", label: "Garage door" },
     { value: "lock", label: "Doors lock / unlock" },
     { value: "windows", label: "Windows up / down" },
     { value: "boot", label: "Boot open / close" },
@@ -614,6 +624,9 @@
     vehicle_status: "vehicleStatus",
     location: "location",
     device_tracker: "location",
+    garage: "garage",
+    garage_door: "garage",
+    garage_entity: "garage",
   };
 
   const SOC_RADIUS = 34;
@@ -2054,6 +2067,58 @@
       padding-top: 8px;
     }
 
+    .garage-actions {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .garage-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      border: 1px solid var(--deepal-border);
+      background: var(--deepal-btn-bg);
+      color: var(--deepal-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      font: inherit;
+    }
+
+    .garage-btn ha-icon {
+      --mdc-icon-size: 26px;
+      width: 26px;
+      height: 26px;
+    }
+
+    .garage-btn:hover {
+      background: var(--deepal-btn-hover);
+    }
+
+    .garage-btn:active {
+      transform: scale(0.94);
+    }
+
+    .garage-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .garage-btn.busy {
+      border-color: var(--deepal-accent);
+    }
+
+    .garage-btn.on {
+      background: var(--deepal-accent);
+      border-color: var(--deepal-accent);
+      color: #fff;
+    }
+
     .power-ring {
       width: 72px;
       height: 72px;
@@ -2757,7 +2822,9 @@
             ? "charge"
             : key === "map" || key === "gps" || key === "tracker"
               ? "location"
-              : aliasActionKey(key);
+              : key === "garage_door" || key === "cover"
+                ? "garage"
+                : aliasActionKey(key);
       if (TILE_TYPES.includes(aliased) && !out.includes(aliased)) {
         out.push(aliased);
       }
@@ -2766,16 +2833,77 @@
     return out;
   }
 
-  /** While plugged/charging, show charge instead of the location map tile. */
-  function resolveActiveTiles(config, { plugged = false, charging = false } = {}) {
+  /**
+   * Location map swaps while useful:
+   * plugged/charging → charge; else at home with a garage cover → garage.
+   */
+  function resolveActiveTiles(
+    config,
+    {
+      plugged = false,
+      charging = false,
+      atHome = false,
+      garageAvailable = false,
+    } = {}
+  ) {
     const base = parseTiles(config);
-    if (!(plugged || charging)) return base;
+    if (!(plugged || charging || (atHome && garageAvailable))) return base;
     const out = [];
     for (const tile of base) {
-      const next = tile === "location" ? "charge" : tile;
+      let next = tile;
+      if (tile === "location") {
+        if (plugged || charging) next = "charge";
+        else if (atHome && garageAvailable) next = "garage";
+      }
       if (!out.includes(next)) out.push(next);
     }
     return out.slice(0, 2);
+  }
+
+  function resolveGarageEntity(config, entities) {
+    if (config && typeof config.garage_entity === "string" && config.garage_entity.trim()) {
+      return config.garage_entity.trim();
+    }
+    return (entities && entities.garage) || "";
+  }
+
+  function formatStateAge(state) {
+    if (!state) return "";
+    const changed = Date.parse(state.last_changed || "");
+    if (!Number.isFinite(changed)) return "";
+    const min = Math.max(0, Math.floor((Date.now() - changed) / 60000));
+    if (min < 1) return "just now";
+    if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 48) return `${hr} hour${hr === 1 ? "" : "s"} ago`;
+    const day = Math.floor(hr / 24);
+    return `${day} day${day === 1 ? "" : "s"} ago`;
+  }
+
+  function formatGarageStatus(state) {
+    if (!state || isUnavailable(state)) return "Unavailable";
+    const raw = String(state.state || "").toLowerCase();
+    if (raw === "open") {
+      const age = formatStateAge(state);
+      return age ? `Open ${age}` : "Open";
+    }
+    if (raw === "closed") return "Closed";
+    if (raw === "opening") return "Opening…";
+    if (raw === "closing") return "Closing…";
+    if (raw === "stopped") return "Stopped";
+    return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "—";
+  }
+
+  function garageFriendlyName(hass, entityId) {
+    const state = stateObj(hass, entityId);
+    const fromAttr =
+      state &&
+      state.attributes &&
+      (state.attributes.friendly_name || state.attributes.name);
+    if (fromAttr) return String(fromAttr);
+    if (!entityId) return "Garage";
+    const leaf = entityId.split(".").pop() || "garage";
+    return leaf.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function resolveFontFamily(config) {
@@ -3235,6 +3363,36 @@
         };
         return this._tileEls.location;
       }
+      if (type === "garage") {
+        body.innerHTML = `
+          <div class="garage-actions">
+            <button type="button" class="garage-btn" data-garage="open" title="Open">
+              <ha-icon icon="mdi:arrow-up-bold"></ha-icon>
+            </button>
+            <button type="button" class="garage-btn" data-garage="close" title="Close">
+              <ha-icon icon="mdi:arrow-down-bold"></ha-icon>
+            </button>
+          </div>`;
+        const openBtn = body.querySelector('[data-garage="open"]');
+        const closeBtn = body.querySelector('[data-garage="close"]');
+        if (openBtn) {
+          openBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            this._runGarage("open");
+          };
+        }
+        if (closeBtn) {
+          closeBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            this._runGarage("close");
+          };
+        }
+        this._tileEls.garage = {
+          openBtn,
+          closeBtn,
+        };
+        return this._tileEls.garage;
+      }
       if (ACTION_KEYS.includes(type)) {
         const meta = ACTION_META[type] || { title: type, icon: "mdi:car" };
         body.innerHTML = `
@@ -3250,8 +3408,18 @@
       return null;
     }
 
-    _renderTileShells({ plugged = false, charging = false } = {}) {
-      const types = resolveActiveTiles(this._config, { plugged, charging });
+    _renderTileShells({
+      plugged = false,
+      charging = false,
+      atHome = false,
+      garageAvailable = false,
+    } = {}) {
+      const types = resolveActiveTiles(this._config, {
+        plugged,
+        charging,
+        atHome,
+        garageAvailable,
+      });
       this._tileTypes = types;
       if (this._els.tilesRow) {
         this._els.tilesRow.hidden = types.length === 0;
@@ -3553,6 +3721,12 @@
             resolved[slot] = entityId;
           }
         }
+        if (
+          typeof this._config.garage_entity === "string" &&
+          this._config.garage_entity.trim()
+        ) {
+          resolved.garage = this._config.garage_entity.trim();
+        }
 
         const anchor = this._config.entity;
         if (anchor) {
@@ -3680,6 +3854,17 @@
       }, 30000);
     }
 
+    _scheduleGarageAgeRefresh(state) {
+      clearTimeout(this._garageAgeTimer);
+      if (!state || isUnavailable(state)) return;
+      const raw = String(state.state || "").toLowerCase();
+      if (raw !== "open" && raw !== "opening" && raw !== "closing") return;
+      this._garageAgeTimer = setTimeout(() => {
+        this._lastSignature = "";
+        this._update();
+      }, 60000);
+    }
+
     _runAction(key) {
       if (key === "lock") return this._toggleLock();
       if (key === "windows") return this._toggleWindows();
@@ -3732,6 +3917,24 @@
         if (label) this._showToast(label);
       } catch (err) {
         this._showToast(err?.message || "Command failed");
+      } finally {
+        this._busy = null;
+        this._update();
+      }
+    }
+
+    async _runGarage(direction) {
+      const entityId = resolveGarageEntity(this._config, this._entities);
+      if (!entityId || this._busy) return;
+      const service = direction === "close" ? "close_cover" : "open_cover";
+      const label = direction === "close" ? "Closing garage…" : "Opening garage…";
+      this._busy = entityId;
+      this._update();
+      try {
+        await this._callService("cover", service, { entity_id: entityId });
+        this._showToast(label);
+      } catch (err) {
+        this._showToast(err?.message || "Garage command failed");
       } finally {
         this._busy = null;
         this._update();
@@ -3886,6 +4089,10 @@
           "";
         if (navigatePath(this, path)) return;
         this._moreInfo(this._entities.location);
+        return;
+      }
+      if (type === "garage") {
+        this._moreInfo(resolveGarageEntity(this._config, this._entities));
       }
     }
 
@@ -3983,6 +4190,9 @@
             this._config.location_path ||
             this._config.map_url)) ||
           ""}`
+      );
+      parts.push(
+        `garage:${resolveGarageEntity(this._config, this._entities) || ""}`
       );
       return parts.join("|");
     }
@@ -4338,8 +4548,22 @@
         btn.title = actionLabel;
       }
 
+      const location = stateObj(this._hass, this._entities.location);
+      const garageId = resolveGarageEntity(this._config, this._entities);
+      const garageState = stateObj(this._hass, garageId);
+      const atHome =
+        !!location &&
+        !isUnavailable(location) &&
+        String(location.state || "").toLowerCase() === "home";
+      const garageAvailable = !!(garageId && garageState && !isUnavailable(garageState));
+
       this._applyControlVisibility();
-      this._renderTileShells({ plugged, charging: chargingOn });
+      this._renderTileShells({
+        plugged,
+        charging: chargingOn,
+        atHome,
+        garageAvailable,
+      });
       this._updateTiles({
         insideTemp,
         climateOn,
@@ -4347,6 +4571,9 @@
         batterySub,
         chargeRing,
         dashOffset,
+        location,
+        garageId,
+        garageState,
       });
     }
 
@@ -4357,8 +4584,10 @@
       batterySub,
       chargeRing,
       dashOffset,
+      location,
+      garageId,
+      garageState,
     }) {
-      const location = stateObj(this._hass, this._entities.location);
       const slots = [this._els.tile0, this._els.tile1];
       this._tileTypes.forEach((type, index) => {
         const tileEl = slots[index];
@@ -4437,6 +4666,43 @@
           if (!bodyEls) return;
           if (bodyEls.icon && st.icon) setIcon(bodyEls.icon, st.icon);
           if (bodyEls.glyph) bodyEls.glyph.classList.toggle("on", !!st.on);
+          return;
+        }
+
+        if (type === "garage") {
+          const name = garageFriendlyName(this._hass, garageId);
+          if (title) {
+            title.hidden = false;
+            setText(title, name);
+          }
+          if (sub) {
+            sub.hidden = false;
+            setText(sub, formatGarageStatus(garageState));
+          }
+          if (!bodyEls) return;
+          const raw = garageState ? String(garageState.state || "").toLowerCase() : "";
+          const busy = this._busy === garageId;
+          const unavailable = !garageState || isUnavailable(garageState);
+          if (bodyEls.openBtn) {
+            setDisabled(
+              bodyEls.openBtn,
+              unavailable || busy || raw === "open" || raw === "opening"
+            );
+            bodyEls.openBtn.classList.toggle("busy", busy && raw !== "closing");
+            bodyEls.openBtn.classList.toggle("on", raw === "open" || raw === "opening");
+          }
+          if (bodyEls.closeBtn) {
+            setDisabled(
+              bodyEls.closeBtn,
+              unavailable || busy || raw === "closed" || raw === "closing"
+            );
+            bodyEls.closeBtn.classList.toggle("busy", busy && raw === "closing");
+            bodyEls.closeBtn.classList.toggle(
+              "on",
+              raw === "closed" || raw === "closing"
+            );
+          }
+          this._scheduleGarageAgeRefresh(garageState);
           return;
         }
 
@@ -4702,9 +4968,13 @@
                 value="${this._config.image || ""}"
                 placeholder="https://…/car.png or /local/deepal-s07.png" />
               <label style="display:block;margin-bottom:6px;">Location tap path (optional)</label>
-              <input id="map_path" style="width:100%;padding:8px;box-sizing:border-box;"
+              <input id="map_path" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.map_path || this._config.location_path || ""}"
                 placeholder="/dashboard-garage/0" />
+              <label style="display:block;margin-bottom:6px;">Garage door (when home)</label>
+              <input id="garage_entity" style="width:100%;padding:8px;box-sizing:border-box;"
+                value="${this._config.garage_entity || (this._config.entities && this._config.entities.garage) || ""}"
+                placeholder="cover.garage_door" />
             </div>
           `;
           const input = this.querySelector("#entity");
@@ -4725,6 +4995,7 @@
           const cycleAngle = this.querySelector("#cycle_angle");
           const image = this.querySelector("#image");
           const mapPath = this.querySelector("#map_path");
+          const garageEntity = this.querySelector("#garage_entity");
           const tiles = parseTiles(this._config);
           const slots = controlsToSlots(parseControls(this._config));
           const configuredTiles = Array.isArray(this._config.tiles)
@@ -4774,6 +5045,7 @@
               background: background.value,
               image: image.value.trim(),
               map_path: mapPath.value.trim(),
+              garage_entity: garageEntity ? garageEntity.value.trim() : "",
             });
             delete this._config.wide;
             delete this._config.tile_left;
@@ -4800,6 +5072,7 @@
           background.onchange = emit;
           image.onchange = emit;
           mapPath.onchange = emit;
+          if (garageEntity) garageEntity.onchange = emit;
         }
         return;
       }
@@ -4889,6 +5162,10 @@
           this._config.map_path ||
           this._config.location_path ||
           this._config.map_url ||
+          "",
+        garage_entity:
+          this._config.garage_entity ||
+          (this._config.entities && this._config.entities.garage) ||
           "",
       };
       this._form.schema = [
@@ -5154,6 +5431,14 @@
               selector: {
                 text: {
                   type: "text",
+                },
+              },
+            },
+            {
+              name: "garage_entity",
+              selector: {
+                entity: {
+                  domain: "cover",
                 },
               },
             },

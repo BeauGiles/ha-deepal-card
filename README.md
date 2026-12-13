@@ -42,6 +42,7 @@ tiles:                 # optional bottom tiles (max 2). Use [] for none (car + c
   - temperature
   - location
 map_path: /dashboard-garage/0   # optional; location tile navigates here on tap
+garage_entity: cover.garage_door  # optional; when Home, map swaps to garage open/close
 theme: auto            # follow HA light/dark (use dark only if you want a forced dark card)
 paint: cosmic          # Cosmic Yellow cutouts (+ matching wash when background: auto)
 angle: sidefront       # sidefront | side | sideback
@@ -64,6 +65,8 @@ grid_options:
 ```
 
 **Location tile** uses `device_tracker.*_location` (Home / Away / zone) and shows a zoomed OpenStreetMap preview with a pin when GPS is available. Tap opens tracker more-info by default, or set `map_path: /dashboard-garage/0` (path or full HA URL) to navigate to a dashboard/view instead.
+
+Set `garage_entity: cover.your_door` (or `entities.garage`) to swap that map for garage open/close controls while the car is **Home**. Plugged / charging still prefers the charge tile over both.
 
 ### Paint & image
 
@@ -96,7 +99,7 @@ Paint washes adapt to theme: in **dark** mode the whole card is the studio showr
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). While plugged or charging, a configured **location** tile is swapped for **charge** (so climate + map becomes climate + charge). The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**. Windows controls are visually quiet when the windows are already closed.
+`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**. Windows controls are visually quiet when the windows are already closed.
 
 ### Optional entity overrides
 
@@ -150,10 +153,11 @@ entities:
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel` (max 4) |
-| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`) or the same actions as controls. Max 2. Use `tiles: []` (or both dropdowns **None**) for car + controls only |
+| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`) or the same actions as controls. Max 2. Use `tiles: []` (or both dropdowns **None**) for car + controls only |
 | Temperature tile | Cabin temp; power ring shows climate running |
 | Charge tile | **Charging:** `11 kW · 1:23 left` + ETA/kW in the ring · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
+| Garage tile | Open/close a `cover.*` door; auto-swaps in for the map when Home if `garage_entity` is set |
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
 | Font | `font: system\|rounded\|condensed\|modern` or `font_family:` for a custom stack |
 
