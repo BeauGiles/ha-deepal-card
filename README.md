@@ -96,7 +96,7 @@ Paint washes adapt to theme: in **dark** mode the whole card is the studio showr
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` (default) puts controls beside the car on wide cards and stacks on phones. `density: compact` tightens padding and the hero for shorter columns. The location tile is map-first (zone badge only); climate / cabin tiles hide their heading and keep the status line. SOC and range show a small chevron affordance for more-info / history. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**.
+`layout: wide` (default) puts controls beside the car on wide cards and stacks on phones. `density: compact` tightens padding and the hero for shorter columns. The location tile is map-first (zone badge only); climate / cabin tiles hide their heading and keep the status line. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour** (tap SOC / range still opens more-info).
 
 ### Optional entity overrides
 
