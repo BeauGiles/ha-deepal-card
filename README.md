@@ -88,8 +88,10 @@ Wix `/v1/fill/…` links are fine — the card strips them back to the raw trans
 | `background: auto` | Follow paint studio wash when paint is set, otherwise soft (default) |
 | `background: soft` | Cool app-like gradient (always — even with paint) |
 | `background: flat` | Solid fill |
-| `background: garage` / `nebula` / `celestial` / `eclipse` / `lunar` / `sunset` / `cosmic` / `comet` | Studio washes |
+| `background: garage` / `nebula` / `celestial` / `eclipse` / `lunar` / `sunset` / `cosmic` / `comet` | Paint studio washes |
 | `cycle_angle: false` | Keep **Camera angle** fixed; disable tap-to-cycle on the car image |
+
+Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell stays light (title / controls / tiles match the dashboard) with a darker hero stage behind the cutout so Cosmic Yellow (etc.) still looks intentional — not one black box on a white dashboard.
 
 ### Optional entity overrides
 
