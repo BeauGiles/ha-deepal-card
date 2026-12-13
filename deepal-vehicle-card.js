@@ -28,7 +28,8 @@
  *     auto (default) = paint studio wash when paint is set, otherwise soft
  *     soft = cool app-like gradient (always, even with paint)
  *     flat = solid colour
- *     garage / paint names = dark studio washes from the S07 exterior palette
+ *     garage / paint names = S07 studio washes (full dark in dark theme;
+ *       light theme = tinted shell + dark hero stage so the card isn’t a black slab)
  *   angle: sidefront | side | sideback     # which cutout when paint/images has multiple
  *   cycle_angle: true|false                # tap car to cycle angles (default true)
  *   image: https://... or /local/...png    # single cutout (overrides paint + entity image)
@@ -43,7 +44,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.17.1";
+  const CARD_VERSION = "1.18.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -135,8 +136,11 @@
     if (schema.name === "cycle_angle") {
       return "Turn off to keep the camera angle fixed (use Camera angle above).";
     }
+    if (schema.name === "theme") {
+      return "Auto follows Home Assistant. Paint washes stay full studio in dark; light mode uses a tinted shell + dark stage behind the car.";
+    }
     if (schema.name === "background") {
-      return "Auto follows the paint wash. Soft is the cool app-style gradient.";
+      return "Auto follows the paint wash. Soft is the cool app-style gradient. Paint washes adapt to light/dark theme.";
     }
     if (schema.name === "confirm_actions") {
       return "Require a second tap within a few seconds for lock, windows, boot, climate, and wheel heat.";
@@ -551,6 +555,7 @@
       --deepal-radius: 22px;
       --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
+      --deepal-hero-stage: transparent;
       --deepal-wrap-bg: linear-gradient(
         165deg,
         var(--deepal-bg-top) 0%,
@@ -637,15 +642,15 @@
       --deepal-wrap-bg: var(--deepal-bg);
     }
 
-    /* Shared dark-studio chrome used by garage + S07 paint washes */
-    :host([data-background="garage"]),
-    :host([data-background="nebula"]),
-    :host([data-background="celestial"]),
-    :host([data-background="eclipse"]),
-    :host([data-background="lunar"]),
-    :host([data-background="sunset"]),
-    :host([data-background="cosmic"]),
-    :host([data-background="comet"]) {
+    /* Dark theme + paint wash: full dark-studio chrome (app / showroom). */
+    :host([data-theme="dark"][data-background="garage"]),
+    :host([data-theme="dark"][data-background="nebula"]),
+    :host([data-theme="dark"][data-background="celestial"]),
+    :host([data-theme="dark"][data-background="eclipse"]),
+    :host([data-theme="dark"][data-background="lunar"]),
+    :host([data-theme="dark"][data-background="sunset"]),
+    :host([data-theme="dark"][data-background="cosmic"]),
+    :host([data-theme="dark"][data-background="comet"]) {
       --deepal-card: rgba(18, 22, 20, 0.72);
       --deepal-text: #f4f6f4;
       --deepal-subtext: #b7c0b8;
@@ -661,6 +666,7 @@
       --deepal-toast-bg: rgba(0, 0, 0, 0.78);
       --deepal-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
       --deepal-hero-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.4));
+      --deepal-hero-stage: transparent;
     }
 
     /* Garage / Nebula Green — dark olive-teal studio (replaces a flat olive slab) */
@@ -767,6 +773,170 @@
           #161a20 100%
         ),
         linear-gradient(180deg, #5a646e 0%, #1c2228 100%);
+    }
+
+    /*
+     * Light theme + paint wash: keep the paint character, but don’t paint the
+     * whole card as a black slab. Chrome (title / controls / tiles) stays light;
+     * a darker --deepal-hero-stage sits behind the cutout.
+     */
+    :host([data-theme="light"][data-background="garage"]),
+    :host([data-theme="light"][data-background="nebula"]),
+    :host([data-theme="light"][data-background="celestial"]),
+    :host([data-theme="light"][data-background="eclipse"]),
+    :host([data-theme="light"][data-background="lunar"]),
+    :host([data-theme="light"][data-background="sunset"]),
+    :host([data-theme="light"][data-background="cosmic"]),
+    :host([data-theme="light"][data-background="comet"]) {
+      --deepal-card: #ffffff;
+      --deepal-text: #111111;
+      --deepal-subtext: #5a5a5c;
+      --deepal-muted: #8a8f96;
+      --deepal-border: #e5e7eb;
+      --deepal-btn-bg: #ffffff;
+      --deepal-btn-hover: #cfd4dc;
+      --deepal-btn-active: #f8fafc;
+      --deepal-ring-track: #e8ecef;
+      --deepal-power-ring: #eceff3;
+      --deepal-power-outer: #f1f3f6;
+      --deepal-hero-placeholder: rgba(15, 23, 42, 0.06);
+      --deepal-toast-bg: rgba(17, 17, 17, 0.88);
+      --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+      --deepal-hero-shadow: drop-shadow(0 14px 22px rgba(15, 23, 42, 0.28));
+    }
+
+    :host([data-theme="light"][data-background="garage"]),
+    :host([data-theme="light"][data-background="nebula"]) {
+      --deepal-bg: #e8eee8;
+      --deepal-accent: #5f8f3a;
+      --deepal-battery: #6fad3f;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(74, 90, 76, 0.38) 0%,
+          rgba(74, 90, 76, 0) 72%
+        ),
+        linear-gradient(180deg, #e4ebe4 0%, #f3f5f2 42%, #e8edf1 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(46, 58, 48, 0.72) 0%,
+        rgba(36, 48, 40, 0.4) 42%,
+        transparent 74%
+      );
+    }
+
+    :host([data-theme="light"][data-background="celestial"]) {
+      --deepal-bg: #e6eef8;
+      --deepal-accent: #3c6fd0;
+      --deepal-battery: #2eb8a4;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(58, 95, 154, 0.36) 0%,
+          rgba(58, 95, 154, 0) 72%
+        ),
+        linear-gradient(180deg, #e2ebf6 0%, #f3f6fa 42%, #e8edf2 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(26, 42, 72, 0.7) 0%,
+        rgba(26, 42, 72, 0.38) 42%,
+        transparent 74%
+      );
+    }
+
+    :host([data-theme="light"][data-background="eclipse"]) {
+      --deepal-bg: #eceef1;
+      --deepal-accent: #5a616c;
+      --deepal-battery: #2eb8a4;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(58, 60, 66, 0.32) 0%,
+          rgba(58, 60, 66, 0) 72%
+        ),
+        linear-gradient(180deg, #e8eaee 0%, #f4f5f7 42%, #e9edf1 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(24, 26, 30, 0.72) 0%,
+        rgba(24, 26, 30, 0.4) 42%,
+        transparent 74%
+      );
+    }
+
+    :host([data-theme="light"][data-background="lunar"]) {
+      --deepal-bg: #e9ecef;
+      --deepal-accent: #6a7380;
+      --deepal-battery: #2eb8a4;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(106, 113, 124, 0.34) 0%,
+          rgba(106, 113, 124, 0) 72%
+        ),
+        linear-gradient(180deg, #e6e9ed 0%, #f3f5f7 42%, #e8edf1 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(42, 48, 56, 0.68) 0%,
+        rgba(42, 48, 56, 0.36) 42%,
+        transparent 74%
+      );
+    }
+
+    :host([data-theme="light"][data-background="sunset"]) {
+      --deepal-bg: #f3e9e2;
+      --deepal-accent: #d4652a;
+      --deepal-battery: #e08a30;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(138, 74, 46, 0.36) 0%,
+          rgba(138, 74, 46, 0) 72%
+        ),
+        linear-gradient(180deg, #f2e6de 0%, #f7f3ef 42%, #eceef1 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(72, 36, 24, 0.7) 0%,
+        rgba(72, 36, 24, 0.38) 42%,
+        transparent 74%
+      );
+    }
+
+    :host([data-theme="light"][data-background="cosmic"]) {
+      --deepal-bg: #eef0d8;
+      --deepal-accent: #8a9428;
+      --deepal-battery: #7aad36;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(106, 112, 40, 0.4) 0%,
+          rgba(106, 112, 40, 0) 72%
+        ),
+        linear-gradient(180deg, #eef1d4 0%, #f5f6ec 40%, #e9edf1 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(58, 64, 18, 0.75) 0%,
+        rgba(58, 64, 18, 0.42) 42%,
+        transparent 74%
+      );
+    }
+
+    :host([data-theme="light"][data-background="comet"]) {
+      --deepal-bg: #e9edf1;
+      --deepal-accent: #5a6570;
+      --deepal-battery: #2eb8a4;
+      --deepal-wrap-bg:
+        radial-gradient(
+          95% 58% at 50% 36%,
+          rgba(106, 118, 130, 0.32) 0%,
+          rgba(106, 118, 130, 0) 72%
+        ),
+        linear-gradient(180deg, #e6ebf0 0%, #f3f5f7 42%, #e8edf1 100%);
+      --deepal-hero-stage: radial-gradient(
+        58% 52% at 50% 58%,
+        rgba(42, 50, 60, 0.66) 0%,
+        rgba(42, 50, 60, 0.34) 42%,
+        transparent 74%
+      );
     }
 
     .wrap {
@@ -884,15 +1054,7 @@
       opacity: 0.55;
     }
 
-    :host([data-theme="dark"]) .wrap::before,
-    :host([data-background="garage"]) .wrap::before,
-    :host([data-background="nebula"]) .wrap::before,
-    :host([data-background="celestial"]) .wrap::before,
-    :host([data-background="eclipse"]) .wrap::before,
-    :host([data-background="lunar"]) .wrap::before,
-    :host([data-background="sunset"]) .wrap::before,
-    :host([data-background="cosmic"]) .wrap::before,
-    :host([data-background="comet"]) .wrap::before {
+    :host([data-theme="dark"]) .wrap::before {
       background: radial-gradient(
         90% 55% at 50% 12%,
         rgba(255, 255, 255, 0.08) 0%,
@@ -1219,6 +1381,22 @@
       position: relative;
       z-index: 1;
       overflow: visible;
+    }
+
+    /* Dark pocket behind the cutout in light + paint (shell stays light). */
+    .hero::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      width: 118%;
+      height: 108%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      background: var(--deepal-hero-stage, transparent);
+      filter: blur(1px);
     }
 
     .hero.cycle {
