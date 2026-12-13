@@ -24,7 +24,7 @@ entity: sensor.my_car_estimated_range
 show_title: true       # false hides the title completely
 name: Olive            # optional title text; blank uses the HA device name
 layout: wide           # optional; side-by-side on wide cards, stacks on phones / narrow columns
-density: comfortable   # comfortable | compact (tighter padding / shorter card)
+density: compact       # compact | comfortable (tighter padding / shorter card)
 font: modern           # system | rounded | condensed | modern (or font_family: "…")
 controls:              # optional; up to 4 of the actions below
   - lock
@@ -96,7 +96,7 @@ Paint washes adapt to theme: in **dark** mode the whole card is the studio showr
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` (default) puts controls beside the car on wide cards and stacks on phones. `density: compact` tightens padding and the hero for shorter columns. The location tile is map-first (zone badge only); climate / cabin tiles hide their heading and keep the status line. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour** (tap SOC / range still opens more-info).
+`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). While plugged or charging, a configured **location** tile is swapped for **charge** (so climate + map becomes climate + charge). The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**. Windows controls are visually quiet when the windows are already closed.
 
 ### Optional entity overrides
 
