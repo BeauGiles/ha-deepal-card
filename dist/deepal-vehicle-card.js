@@ -7,6 +7,7 @@
  *   show_title: true|false                   # show the card title (default true)
  *   name: Olive                            # optional title text (blank = HA device name)
  *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
+ *   density: comfortable | compact         # compact = tighter padding / shorter card
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
@@ -44,7 +45,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.2";
+  const CARD_VERSION = "1.18.3";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -95,6 +96,7 @@
       show_title: "Show title",
       name: "Title text",
       layout: "Layout",
+      density: "Density",
       font: "Font",
       tile_left: "Left tile",
       tile_right: "Right tile",
@@ -132,6 +134,9 @@
     }
     if (schema.name === "show_control_labels") {
       return "Shows the next action under each button (e.g. Unlock, ⬇️ Windows).";
+    }
+    if (schema.name === "density") {
+      return "Compact tightens padding and the hero so the card sits closer to neighbouring cards.";
     }
     if (schema.name === "angle") {
       return "Starting / locked view when multiple cutouts are available.";
@@ -206,6 +211,14 @@
 
   function showLastUpdated(config) {
     return configFlag(config, "show_last_updated", true);
+  }
+
+  function densityMode(config) {
+    const raw = ((config && config.density) || "comfortable")
+      .toString()
+      .toLowerCase()
+      .trim();
+    return raw === "compact" ? "compact" : "comfortable";
   }
 
   /** Epoch ms for a last-updated sensor/state, or NaN. */
@@ -644,6 +657,7 @@
       --deepal-toast-bg: rgba(0, 0, 0, 0.82);
       --deepal-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+      --deepal-edge-fade: rgba(11, 13, 17, 0.88);
       --deepal-wrap-bg: linear-gradient(
         165deg,
         var(--deepal-bg-top) 0%,
@@ -721,6 +735,7 @@
       --deepal-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
       --deepal-hero-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.4));
       --deepal-hero-stage: transparent;
+      --deepal-edge-fade: rgba(10, 12, 14, 0.9);
     }
 
     /* Dark theme only — full studio washes (never apply these on a light shell). */
@@ -1007,6 +1022,11 @@
       flex-direction: column;
     }
 
+    :host([data-density="compact"]) .wrap {
+      padding: 12px 12px 10px;
+      min-height: 420px;
+    }
+
     .visual-pane,
     .action-pane {
       position: relative;
@@ -1119,8 +1139,8 @@
       opacity: 1;
     }
 
-    /* Soft edge wash toward the dashboard (Sigenergy-style fade). */
-    :host([data-theme="light"]) .wrap::after {
+    /* Soft edge wash toward the dashboard (light + dark). */
+    .wrap::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -1142,11 +1162,12 @@
       opacity: 0.55;
     }
 
-    :host([data-background="flat"]) .wrap::before {
-      display: none;
+    :host([data-theme="dark"][data-background="soft"]) .wrap::after,
+    :host([data-theme="dark"][data-background="flat"]) .wrap::after {
+      opacity: 0.65;
     }
 
-    :host([data-theme="dark"]) .wrap::after {
+    :host([data-background="flat"]) .wrap::before {
       display: none;
     }
 
@@ -1189,6 +1210,18 @@
     .tile.tile-location .tile-title,
     .tile.tile-location .tile-sub {
       display: none !important;
+    }
+
+    /* Cabin / climate tile: drop the heading; keep status line + control. */
+    .tile.tile-cabin .tile-title {
+      display: none !important;
+    }
+
+    .tile.tile-cabin .tile-sub {
+      margin-top: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--deepal-text);
     }
 
     .tile.tile-location .tile-body {
@@ -1358,6 +1391,10 @@
       font: inherit;
       border-radius: 8px;
       transition: opacity 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
     }
 
     .metric-btn:focus-visible {
@@ -1372,6 +1409,31 @@
     .metric-btn[disabled] {
       cursor: default;
       opacity: 1;
+    }
+
+    .metric-btn[disabled] .metric-affordance {
+      display: none;
+    }
+
+    .metric-affordance {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--deepal-muted);
+      opacity: 0.55;
+      align-self: center;
+    }
+
+    .metric-affordance ha-icon {
+      --mdc-icon-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    .soc-metric .metric-affordance {
+      align-self: flex-start;
+      margin-top: 0.55em;
     }
 
     .soc-hero {
@@ -1936,6 +1998,33 @@
       width: 100%;
       color: inherit;
       font: inherit;
+    }
+
+    :host([data-density="compact"]) .tile {
+      padding: 12px 12px 10px;
+      min-height: 120px;
+    }
+
+    :host([data-density="compact"]) .soc-hero {
+      font-size: 40px;
+    }
+
+    :host([data-density="compact"]) .hero img {
+      max-height: 220px;
+    }
+
+    :host([data-density="compact"]) .controls {
+      padding: 10px 10px 8px;
+      margin-bottom: 8px;
+    }
+
+    :host([data-density="compact"][data-layout="wide"]) .wrap {
+      padding: 12px 14px 10px;
+      min-height: 0;
+    }
+
+    :host([data-density="compact"][data-layout="wide"]) .hero img {
+      max-height: 240px;
     }
 
     .tile:active {
@@ -2855,6 +2944,7 @@
         entity: "",
         name: "",
         layout: "wide",
+        density: "comfortable",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -2882,6 +2972,7 @@
       this._config = {
         name: "",
         layout: "wide",
+        density: "comfortable",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -3028,6 +3119,7 @@
       this.setAttribute("data-theme", this._themeMode());
       this.setAttribute("data-background", this._backgroundMode());
       this.setAttribute("data-layout", this._isWide() ? "wide" : "standard");
+      this.setAttribute("data-density", densityMode(this._config));
       const font = resolveFontFamily(this._config);
       this.style.setProperty("--deepal-font", font);
       this.style.setProperty("--deepal-font-metrics", font);
@@ -3155,11 +3247,15 @@
         const type = types[index];
         if (!type) {
           tileEl.hidden = true;
-          tileEl.classList.remove("tile-location");
+          tileEl.classList.remove("tile-location", "tile-cabin");
           return;
         }
         tileEl.hidden = false;
         tileEl.classList.toggle("tile-location", type === "location");
+        tileEl.classList.toggle(
+          "tile-cabin",
+          type === "temperature" || type === "climate"
+        );
         this._ensureTileBody(tileEl, type);
       });
     }
@@ -3208,7 +3304,7 @@
           <div class="visual-pane">
             <div class="metrics">
               <div class="card-title" hidden></div>
-              <button type="button" class="metric-btn soc-metric" title="State of charge">
+              <button type="button" class="metric-btn soc-metric" title="Tap for state of charge history">
                 <div class="soc-hero">
                   <span class="soc-current">
                     <span class="soc-hero-value">—</span><span class="soc-hero-unit">%</span>
@@ -3218,13 +3314,19 @@
                     <span class="soc-target-value">—</span><span class="soc-target-unit">%</span>
                   </span>
                 </div>
+                <span class="metric-affordance" aria-hidden="true">
+                  <ha-icon icon="mdi:chevron-right"></ha-icon>
+                </span>
               </button>
-              <button type="button" class="metric-btn range-metric" title="Estimated range">
+              <button type="button" class="metric-btn range-metric" title="Tap for range history">
                 <div class="range-line">
                   <span class="range-bolt">⚡︎</span>
                   <span class="range-value">—</span>
                   <span class="range-unit">km</span>
                 </div>
+                <span class="metric-affordance" aria-hidden="true">
+                  <ha-icon icon="mdi:chevron-right"></ha-icon>
+                </span>
               </button>
             </div>
 
@@ -3846,6 +3948,7 @@
       parts.push(`show_title:${showTitle(this._config) ? "1" : "0"}`);
       parts.push(`name:${this._cardTitle()}`);
       parts.push(`layout:${this._isWide() ? "wide" : "standard"}`);
+      parts.push(`density:${densityMode(this._config)}`);
       parts.push(`font:${resolveFontFamily(this._config)}`);
       parts.push(`controls:${parseControls(this._config).join(",")}`);
       parts.push(
@@ -4253,7 +4356,10 @@
         const bodyEls = this._ensureTileBody(tileEl, type);
 
         if (type === "temperature") {
-          setText(title, "Temperature");
+          if (title) {
+            setText(title, "");
+            title.hidden = true;
+          }
           const climateLabel = deriveClimateTile(climateOn, insideTemp);
           if (!insideTemp || isUnavailable(insideTemp)) {
             setText(sub, climateLabel);
@@ -4306,7 +4412,15 @@
             icon: meta.icon,
             on: false,
           };
-          setText(title, meta.title);
+          if (type === "climate") {
+            if (title) {
+              setText(title, "");
+              title.hidden = true;
+            }
+          } else if (title) {
+            title.hidden = false;
+            setText(title, meta.title);
+          }
           setText(sub, st.label || "—");
           if (!bodyEls) return;
           if (bodyEls.icon && st.icon) setIcon(bodyEls.icon, st.icon);
@@ -4400,6 +4514,7 @@
       this._config = {
         name: "",
         layout: "wide",
+        density: "comfortable",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -4438,6 +4553,11 @@
               <select id="layout" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="standard">Standard (full column, stacked)</option>
                 <option value="wide">Wide (beside on desktop; stacks on phone)</option>
+              </select>
+              <label style="display:block;margin-bottom:6px;">Density</label>
+              <select id="density" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                <option value="comfortable">Comfortable</option>
+                <option value="compact">Compact</option>
               </select>
               <label style="display:block;margin-bottom:6px;">Font</label>
               <select id="font" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
@@ -4578,6 +4698,7 @@
           const input = this.querySelector("#entity");
           const name = this.querySelector("#name");
           const layout = this.querySelector("#layout");
+          const density = this.querySelector("#density");
           const font = this.querySelector("#font");
           const tileLeft = this.querySelector("#tile_left");
           const tileRight = this.querySelector("#tile_right");
@@ -4601,6 +4722,7 @@
             this._config.layout === "wide" || this._config.wide
               ? "wide"
               : "standard";
+          if (density) density.value = densityMode(this._config);
           font.value = this._config.font || "system";
           tileLeft.value =
             configuredTiles && configuredTiles.length === 0
@@ -4629,6 +4751,7 @@
               entity: input.value.trim(),
               name: name.value.trim(),
               layout: layout.value,
+              density: density ? density.value : densityMode(this._config),
               font: font.value,
               tiles: nextTiles,
               controls: nextControls,
@@ -4650,6 +4773,7 @@
           input.onchange = emit;
           name.onchange = emit;
           layout.onchange = emit;
+          if (density) density.onchange = emit;
           font.onchange = emit;
           tileLeft.onchange = emit;
           tileRight.onchange = emit;
@@ -4725,6 +4849,7 @@
           this._config.layout === "wide" || this._config.wide
             ? "wide"
             : "standard",
+        density: densityMode(this._config),
         font: this._config.font || "system",
         tile_left:
           configuredTiles && configuredTiles.length === 0
@@ -4877,6 +5002,18 @@
                       value: "wide",
                       label: "Wide (beside on desktop; stacks on phone)",
                     },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "density",
+              selector: {
+                select: {
+                  options: [
+                    { value: "comfortable", label: "Comfortable" },
+                    { value: "compact", label: "Compact" },
                   ],
                   mode: "dropdown",
                 },
