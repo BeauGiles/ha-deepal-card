@@ -6,7 +6,7 @@
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   show_title: true|false                   # show the card title (default true)
  *   name: Olive                            # optional title text (blank = HA device name)
- *   layout: standard | wide                # wide = side-by-side; stacks automatically when narrow
+ *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
  *   font: system | rounded | condensed | modern
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
@@ -15,7 +15,7 @@
  *   show_range: true|false                   # estimated range under SOC (default true)
  *   show_opening_status: true|false          # open door/window lines under the car
  *   show_alerts: true|false                  # door/window/boot/tyre alert chips
- *   show_last_updated: true|false            # "Updated …" under the car (default false)
+ *   show_last_updated: true|false            # “Updated …” only when data is >1h old (default true)
  *   tiles: [temperature, charge]             # info: temperature|charge|location
  *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel
  *                                            # use [] / both None for car + controls only
@@ -44,10 +44,13 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.1";
+  const CARD_VERSION = "1.18.2";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
+
+  /** Only show “Updated …” when telematics are at least this old. */
+  const LAST_UPDATED_STALE_MS = 60 * 60 * 1000;
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -155,7 +158,7 @@
       return "Corner chips for open doors, windows, boot, or low tyre pressure.";
     }
     if (schema.name === "show_last_updated") {
-      return "Small “Updated …” line under the car when telematics may be stale.";
+      return "Shows “Updated … ago” under the car only when telematics are older than 1 hour.";
     }
     return undefined;
   }
@@ -202,7 +205,22 @@
   }
 
   function showLastUpdated(config) {
-    return configFlag(config, "show_last_updated", false);
+    return configFlag(config, "show_last_updated", true);
+  }
+
+  /** Epoch ms for a last-updated sensor/state, or NaN. */
+  function lastUpdatedMs(isoOrState) {
+    if (typeof isoOrState === "string") return Date.parse(isoOrState);
+    if (!isoOrState || typeof isoOrState !== "object") return NaN;
+    const raw = isoOrState.state;
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum > 1e11) return asNum;
+    if (Number.isFinite(asNum) && asNum > 1e9 && asNum < 1e11) return asNum * 1000;
+    let ms = Date.parse(String(raw || ""));
+    if (!Number.isFinite(ms) && isoOrState.last_updated) {
+      ms = Date.parse(isoOrState.last_updated);
+    }
+    return ms;
   }
 
   /** Relative luminance 0–1 from a CSS colour, or null if unparsable. */
@@ -259,29 +277,11 @@
   }
 
   function formatRelativeUpdated(isoOrState) {
-    let ms = NaN;
-    if (typeof isoOrState === "string") {
-      ms = Date.parse(isoOrState);
-    } else if (isoOrState && typeof isoOrState === "object") {
-      const raw = isoOrState.state;
-      const asNum = Number(raw);
-      if (Number.isFinite(asNum) && asNum > 1e11) {
-        ms = asNum;
-      } else if (Number.isFinite(asNum) && asNum > 1e9 && asNum < 1e11) {
-        ms = asNum * 1000;
-      } else {
-        ms = Date.parse(String(raw || ""));
-      }
-      if (!Number.isFinite(ms) && isoOrState.last_updated) {
-        ms = Date.parse(isoOrState.last_updated);
-      }
-    }
+    const ms = lastUpdatedMs(isoOrState);
     if (!Number.isFinite(ms)) return "";
     const ago = Math.max(0, Date.now() - ms);
-    const sec = Math.floor(ago / 1000);
-    if (sec < 45) return "Updated just now";
-    const min = Math.floor(sec / 60);
-    if (min < 60) return `Updated ${min} min ago`;
+    if (ago < LAST_UPDATED_STALE_MS) return "";
+    const min = Math.floor(ago / 60000);
     const hr = Math.floor(min / 60);
     if (hr < 48) return `Updated ${hr} h ago`;
     const day = Math.floor(hr / 24);
@@ -609,6 +609,7 @@
       --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
       --deepal-hero-stage: transparent;
+      --deepal-edge-fade: rgba(245, 246, 248, 0.9);
       --deepal-wrap-bg: linear-gradient(
         165deg,
         var(--deepal-bg-top) 0%,
@@ -823,9 +824,8 @@
     }
 
     /*
-     * Light theme + paint wash: keep the paint character, but don’t paint the
-     * whole card as a black slab. Chrome (title / controls / tiles) stays light;
-     * a darker --deepal-hero-stage sits behind the cutout.
+     * Light theme + paint wash: HA-card-like shell (Sigenergy villa style) with
+     * a soft centre tint + edge fade. Chrome stays light; hero stage is subtle.
      */
     :host([data-theme="light"][data-background="garage"]),
     :host([data-theme="light"][data-background="nebula"]),
@@ -848,142 +848,151 @@
       --deepal-power-outer: #f1f3f6;
       --deepal-hero-placeholder: rgba(15, 23, 42, 0.06);
       --deepal-toast-bg: rgba(17, 17, 17, 0.88);
-      --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
-      --deepal-hero-shadow: drop-shadow(0 14px 22px rgba(15, 23, 42, 0.28));
+      --deepal-shadow: 0 1px 2px rgba(15, 23, 42, 0.04),
+        0 8px 28px rgba(15, 23, 42, 0.06);
+      --deepal-hero-shadow: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.18));
+      --deepal-edge-fade: rgba(245, 246, 248, 0.94);
     }
 
     :host([data-theme="light"][data-background="garage"]),
     :host([data-theme="light"][data-background="nebula"]) {
-      --deepal-bg: #e8eee8;
+      --deepal-bg: #f3f5f3;
       --deepal-accent: #5f8f3a;
       --deepal-battery: #6fad3f;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(74, 90, 76, 0.38) 0%,
-          rgba(74, 90, 76, 0) 72%
+          55% 42% at 50% 40%,
+          rgba(120, 150, 110, 0.16) 0%,
+          transparent 70%
         ),
-        linear-gradient(180deg, #e4ebe4 0%, #f3f5f2 42%, #e8edf1 100%);
+        linear-gradient(180deg, #f6f7f6 0%, #f3f5f7 50%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(46, 58, 48, 0.72) 0%,
-        rgba(36, 48, 40, 0.4) 42%,
+        48% 42% at 50% 58%,
+        rgba(60, 78, 58, 0.22) 0%,
+        rgba(60, 78, 58, 0.08) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
     :host([data-theme="light"][data-background="celestial"]) {
-      --deepal-bg: #e6eef8;
+      --deepal-bg: #f2f5f9;
       --deepal-accent: #3c6fd0;
       --deepal-battery: #2eb8a4;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(58, 95, 154, 0.36) 0%,
-          rgba(58, 95, 154, 0) 72%
+          55% 42% at 50% 40%,
+          rgba(90, 140, 200, 0.16) 0%,
+          transparent 70%
         ),
-        linear-gradient(180deg, #e2ebf6 0%, #f3f6fa 42%, #e8edf2 100%);
+        linear-gradient(180deg, #f4f7fb 0%, #f3f5f7 50%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(26, 42, 72, 0.7) 0%,
-        rgba(26, 42, 72, 0.38) 42%,
+        48% 42% at 50% 58%,
+        rgba(40, 70, 120, 0.2) 0%,
+        rgba(40, 70, 120, 0.07) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(242, 245, 249, 0.95);
     }
 
     :host([data-theme="light"][data-background="eclipse"]) {
-      --deepal-bg: #eceef1;
+      --deepal-bg: #f3f4f6;
       --deepal-accent: #5a616c;
       --deepal-battery: #2eb8a4;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(58, 60, 66, 0.32) 0%,
-          rgba(58, 60, 66, 0) 72%
+          55% 42% at 50% 40%,
+          rgba(90, 95, 105, 0.12) 0%,
+          transparent 70%
         ),
-        linear-gradient(180deg, #e8eaee 0%, #f4f5f7 42%, #e9edf1 100%);
+        linear-gradient(180deg, #f5f6f7 0%, #f3f5f7 50%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(24, 26, 30, 0.72) 0%,
-        rgba(24, 26, 30, 0.4) 42%,
+        48% 42% at 50% 58%,
+        rgba(40, 44, 50, 0.2) 0%,
+        rgba(40, 44, 50, 0.07) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(243, 244, 246, 0.95);
     }
 
     :host([data-theme="light"][data-background="lunar"]) {
-      --deepal-bg: #e9ecef;
+      --deepal-bg: #f3f5f7;
       --deepal-accent: #6a7380;
       --deepal-battery: #2eb8a4;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(106, 113, 124, 0.34) 0%,
-          rgba(106, 113, 124, 0) 72%
+          55% 42% at 50% 40%,
+          rgba(120, 130, 145, 0.14) 0%,
+          transparent 70%
         ),
-        linear-gradient(180deg, #e6e9ed 0%, #f3f5f7 42%, #e8edf1 100%);
+        linear-gradient(180deg, #f5f6f8 0%, #f3f5f7 50%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(42, 48, 56, 0.68) 0%,
-        rgba(42, 48, 56, 0.36) 42%,
+        48% 42% at 50% 58%,
+        rgba(55, 65, 75, 0.18) 0%,
+        rgba(55, 65, 75, 0.06) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
     :host([data-theme="light"][data-background="sunset"]) {
-      --deepal-bg: #f3e9e2;
+      --deepal-bg: #f7f3f0;
       --deepal-accent: #d4652a;
       --deepal-battery: #e08a30;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(138, 74, 46, 0.36) 0%,
-          rgba(138, 74, 46, 0) 72%
+          55% 42% at 50% 40%,
+          rgba(210, 130, 90, 0.16) 0%,
+          transparent 70%
         ),
-        linear-gradient(180deg, #f2e6de 0%, #f7f3ef 42%, #eceef1 100%);
+        linear-gradient(180deg, #f8f5f2 0%, #f4f5f7 50%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(72, 36, 24, 0.7) 0%,
-        rgba(72, 36, 24, 0.38) 42%,
+        48% 42% at 50% 58%,
+        rgba(120, 60, 40, 0.18) 0%,
+        rgba(120, 60, 40, 0.06) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(247, 243, 240, 0.95);
     }
 
     :host([data-theme="light"][data-background="cosmic"]) {
-      --deepal-bg: #f4f6e8;
+      --deepal-bg: #f5f6f2;
       --deepal-accent: #8a9428;
       --deepal-battery: #7aad36;
       --deepal-wrap-bg:
         radial-gradient(
-          90% 52% at 50% 34%,
-          rgba(180, 190, 70, 0.35) 0%,
-          rgba(180, 190, 70, 0) 70%
+          52% 40% at 50% 40%,
+          rgba(200, 210, 90, 0.18) 0%,
+          transparent 68%
         ),
-        linear-gradient(180deg, #f3f5e6 0%, #f7f8f4 36%, #eef1f4 100%);
+        linear-gradient(180deg, #f7f8f4 0%, #f4f5f7 48%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(58, 64, 18, 0.7) 0%,
-        rgba(58, 64, 18, 0.36) 44%,
+        46% 40% at 50% 58%,
+        rgba(90, 100, 35, 0.2) 0%,
+        rgba(90, 100, 35, 0.07) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(245, 246, 248, 0.96);
     }
 
     :host([data-theme="light"][data-background="comet"]) {
-      --deepal-bg: #e9edf1;
+      --deepal-bg: #f3f5f7;
       --deepal-accent: #5a6570;
       --deepal-battery: #2eb8a4;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(106, 118, 130, 0.32) 0%,
-          rgba(106, 118, 130, 0) 72%
+          55% 42% at 50% 40%,
+          rgba(140, 155, 170, 0.14) 0%,
+          transparent 70%
         ),
-        linear-gradient(180deg, #e6ebf0 0%, #f3f5f7 42%, #e8edf1 100%);
+        linear-gradient(180deg, #f5f7f9 0%, #f3f5f7 50%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
-        58% 52% at 50% 58%,
-        rgba(42, 50, 60, 0.66) 0%,
-        rgba(42, 50, 60, 0.34) 42%,
+        48% 42% at 50% 58%,
+        rgba(55, 65, 80, 0.18) 0%,
+        rgba(55, 65, 80, 0.06) 48%,
         transparent 74%
       );
+      --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
     .wrap {
@@ -1110,7 +1119,34 @@
       opacity: 1;
     }
 
+    /* Soft edge wash toward the dashboard (Sigenergy-style fade). */
+    :host([data-theme="light"]) .wrap::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(
+          85% 70% at 50% 42%,
+          transparent 30%,
+          var(--deepal-edge-fade, rgba(245, 246, 248, 0.72)) 78%,
+          var(--deepal-edge-fade, rgba(245, 246, 248, 0.95)) 100%
+        );
+      opacity: 1;
+    }
+
+    :host([data-theme="light"][data-background="soft"]) .wrap::after,
+    :host([data-theme="light"][data-background="flat"]) .wrap::after {
+      opacity: 0.55;
+    }
+
     :host([data-background="flat"]) .wrap::before {
+      display: none;
+    }
+
+    :host([data-theme="dark"]) .wrap::after {
       display: none;
     }
 
@@ -1149,24 +1185,10 @@
       position: relative;
     }
 
+    /* Map-first: zone lives on the map badge only (no Location / Home overlay). */
     .tile.tile-location .tile-title,
     .tile.tile-location .tile-sub {
-      position: absolute;
-      left: 14px;
-      right: 14px;
-      z-index: 3;
-      color: #fff;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
-    }
-
-    .tile.tile-location .tile-title {
-      top: 12px;
-    }
-
-    .tile.tile-location .tile-sub {
-      top: 34px;
-      margin-top: 0;
-      color: rgba(255, 255, 255, 0.9);
+      display: none !important;
     }
 
     .tile.tile-location .tile-body {
@@ -2832,7 +2854,7 @@
       return {
         entity: "",
         name: "",
-        layout: "standard",
+        layout: "wide",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -2859,7 +2881,7 @@
       }
       this._config = {
         name: "",
-        layout: "standard",
+        layout: "wide",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
@@ -4300,8 +4322,14 @@
                 this._config.location_path ||
                 this._config.map_url)) ||
             "";
-          setText(title, "Location");
-          setText(sub, label);
+          if (title) {
+            setText(title, "");
+            title.hidden = true;
+          }
+          if (sub) {
+            setText(sub, "");
+            sub.hidden = true;
+          }
           if (!bodyEls) return;
           if (bodyEls.mapBadge) setText(bodyEls.mapBadge, label);
           const coords = locationCoords(location);
@@ -4371,7 +4399,7 @@
     setConfig(config) {
       this._config = {
         name: "",
-        layout: "standard",
+        layout: "wide",
         font: "system",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
