@@ -41,7 +41,7 @@ tiles:                 # optional bottom tiles (max 2). Use [] for none (car + c
   - temperature
   - location
 map_path: /dashboard-garage/0   # optional; location tile navigates here on tap
-theme: dark
+theme: auto            # follow HA light/dark (use dark only if you want a forced dark card)
 paint: cosmic          # Cosmic Yellow cutouts (+ matching wash when background: auto)
 angle: sidefront       # sidefront | side | sideback
 cycle_angle: true      # false locks the camera angle (no tap-to-cycle)
@@ -92,6 +92,8 @@ Wix `/v1/fill/…` links are fine — the card strips them back to the raw trans
 | `cycle_angle: false` | Keep **Camera angle** fixed; disable tap-to-cycle on the car image |
 
 Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell stays light (title / controls / tiles match the dashboard) with a darker hero stage behind the cutout so Cosmic Yellow (etc.) still looks intentional — not one black box on a white dashboard.
+
+With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard. The location tile shows the zone name only (e.g. `Home`); tap still follows `map_path`.
 
 ### Optional entity overrides
 

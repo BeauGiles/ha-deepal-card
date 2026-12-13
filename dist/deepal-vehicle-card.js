@@ -44,7 +44,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.0";
+  const CARD_VERSION = "1.18.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -203,6 +203,59 @@
 
   function showLastUpdated(config) {
     return configFlag(config, "show_last_updated", false);
+  }
+
+  /** Relative luminance 0–1 from a CSS colour, or null if unparsable. */
+  function cssColorLuminance(value) {
+    if (!value) return null;
+    const raw = value.trim().toLowerCase();
+    let r;
+    let g;
+    let b;
+    const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      let h = hex[1];
+      if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+      r = parseInt(h.slice(0, 2), 16);
+      g = parseInt(h.slice(2, 4), 16);
+      b = parseInt(h.slice(4, 6), 16);
+    } else {
+      const rgb = raw.match(
+        /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/
+      );
+      if (!rgb) return null;
+      r = Number(rgb[1]);
+      g = Number(rgb[2]);
+      b = Number(rgb[3]);
+    }
+    if (![r, g, b].every((n) => Number.isFinite(n))) return null;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+
+  /** Infer light/dark from HA shell CSS vars (more reliable than darkMode alone). */
+  function haShellThemeMode() {
+    const roots = [document.body, document.documentElement];
+    const ha = document.querySelector("home-assistant");
+    if (ha) roots.unshift(ha);
+    for (const el of roots) {
+      if (!el) continue;
+      try {
+        const styles = getComputedStyle(el);
+        for (const prop of [
+          "--primary-background-color",
+          "--ha-card-background",
+          "--card-background-color",
+          "background-color",
+        ]) {
+          const lum = cssColorLuminance(styles.getPropertyValue(prop));
+          if (lum == null) continue;
+          return lum >= 0.45 ? "light" : "dark";
+        }
+      } catch (_err) {
+        /* ignore */
+      }
+    }
+    return null;
   }
 
   function formatRelativeUpdated(isoOrState) {
@@ -669,9 +722,9 @@
       --deepal-hero-stage: transparent;
     }
 
-    /* Garage / Nebula Green — dark olive-teal studio (replaces a flat olive slab) */
-    :host([data-background="garage"]),
-    :host([data-background="nebula"]) {
+    /* Dark theme only — full studio washes (never apply these on a light shell). */
+    :host([data-theme="dark"][data-background="garage"]),
+    :host([data-theme="dark"][data-background="nebula"]) {
       --deepal-bg: #2f3a32;
       --deepal-accent: #9dce6a;
       --deepal-battery: #b6e05a;
@@ -685,8 +738,7 @@
         linear-gradient(180deg, #3a483c 0%, #243028 100%);
     }
 
-    /* Celestial Blue */
-    :host([data-background="celestial"]) {
+    :host([data-theme="dark"][data-background="celestial"]) {
       --deepal-bg: #1a2740;
       --deepal-accent: #6ea8ff;
       --deepal-battery: #4ed9c2;
@@ -700,8 +752,7 @@
         linear-gradient(180deg, #2a4570 0%, #121c30 100%);
     }
 
-    /* Eclipse Black */
-    :host([data-background="eclipse"]) {
+    :host([data-theme="dark"][data-background="eclipse"]) {
       --deepal-bg: #121214;
       --deepal-accent: #c8cdd6;
       --deepal-battery: #4ed9c2;
@@ -715,8 +766,7 @@
         linear-gradient(180deg, #25272d 0%, #0c0d10 100%);
     }
 
-    /* Lunar Grey */
-    :host([data-background="lunar"]) {
+    :host([data-theme="dark"][data-background="lunar"]) {
       --deepal-bg: #2a2e34;
       --deepal-accent: #aeb6c2;
       --deepal-battery: #4ed9c2;
@@ -730,8 +780,7 @@
         linear-gradient(180deg, #4a505a 0%, #1a1e24 100%);
     }
 
-    /* Sunset Orange */
-    :host([data-background="sunset"]) {
+    :host([data-theme="dark"][data-background="sunset"]) {
       --deepal-bg: #2c1c16;
       --deepal-accent: #ff8a4c;
       --deepal-battery: #ffb454;
@@ -745,8 +794,7 @@
         linear-gradient(180deg, #5a3020 0%, #1a100c 100%);
     }
 
-    /* Cosmic Yellow */
-    :host([data-background="cosmic"]) {
+    :host([data-theme="dark"][data-background="cosmic"]) {
       --deepal-bg: #22260f;
       --deepal-accent: #d6e05a;
       --deepal-battery: #c8f06a;
@@ -760,8 +808,7 @@
         linear-gradient(180deg, #4a5020 0%, #16180c 100%);
     }
 
-    /* Comet White */
-    :host([data-background="comet"]) {
+    :host([data-theme="dark"][data-background="comet"]) {
       --deepal-bg: #2a3038;
       --deepal-accent: #e8ecf2;
       --deepal-battery: #4ed9c2;
@@ -902,20 +949,20 @@
     }
 
     :host([data-theme="light"][data-background="cosmic"]) {
-      --deepal-bg: #eef0d8;
+      --deepal-bg: #f4f6e8;
       --deepal-accent: #8a9428;
       --deepal-battery: #7aad36;
       --deepal-wrap-bg:
         radial-gradient(
-          95% 58% at 50% 36%,
-          rgba(106, 112, 40, 0.4) 0%,
-          rgba(106, 112, 40, 0) 72%
+          90% 52% at 50% 34%,
+          rgba(180, 190, 70, 0.35) 0%,
+          rgba(180, 190, 70, 0) 70%
         ),
-        linear-gradient(180deg, #eef1d4 0%, #f5f6ec 40%, #e9edf1 100%);
+        linear-gradient(180deg, #f3f5e6 0%, #f7f8f4 36%, #eef1f4 100%);
       --deepal-hero-stage: radial-gradient(
         58% 52% at 50% 58%,
-        rgba(58, 64, 18, 0.75) 0%,
-        rgba(58, 64, 18, 0.42) 42%,
+        rgba(58, 64, 18, 0.7) 0%,
+        rgba(58, 64, 18, 0.36) 44%,
         transparent 74%
       );
     }
@@ -2912,11 +2959,33 @@
     }
 
     _themeMode() {
-      const theme = (this._config && this._config.theme) || "auto";
-      if (theme === "dark" || theme === "light") return theme;
-      const dark =
-        !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
-      return dark ? "dark" : "light";
+      const raw = ((this._config && this._config.theme) || "auto")
+        .toString()
+        .toLowerCase()
+        .trim();
+      if (raw === "dark" || raw === "light") return raw;
+      // Auto: prefer the actual HA shell background (fixes light dashboards
+      // where themes.darkMode can still report true, which left paint washes
+      // as a black slab). Fall back to darkMode / colour-scheme.
+      const shell = haShellThemeMode();
+      if (shell) return shell;
+      if (
+        this._hass &&
+        this._hass.themes &&
+        typeof this._hass.themes.darkMode === "boolean"
+      ) {
+        return this._hass.themes.darkMode ? "dark" : "light";
+      }
+      try {
+        const scheme = getComputedStyle(document.body).colorScheme;
+        if (scheme === "dark" || scheme === "light") return scheme;
+      } catch (_err) {
+        /* ignore */
+      }
+      return window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
     }
 
     _backgroundMode() {
@@ -4232,7 +4301,7 @@
                 this._config.map_url)) ||
             "";
           setText(title, "Location");
-          setText(sub, path ? `${label} · Open map` : `${label} · Tap for map`);
+          setText(sub, label);
           if (!bodyEls) return;
           if (bodyEls.mapBadge) setText(bodyEls.mapBadge, label);
           const coords = locationCoords(location);
