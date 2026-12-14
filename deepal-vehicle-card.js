@@ -48,7 +48,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.0";
+  const CARD_VERSION = "1.19.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -1400,8 +1400,10 @@
       position: absolute;
       inset: 0;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 8px;
       color: rgba(255, 255, 255, 0.75);
       background:
         radial-gradient(
@@ -1420,6 +1422,21 @@
       --mdc-icon-size: 36px;
       width: 36px;
       height: 36px;
+    }
+
+    .map-fallback-hint {
+      max-width: 11em;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.25;
+      text-align: center;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .map-fallback-hint[hidden] {
+      display: none !important;
     }
 
     .map-scrim {
@@ -3085,17 +3102,33 @@
     return FONT_PRESETS[key] || FONT_PRESETS.system;
   }
 
+  /** Deepal tracker sets attributes.location_switch from the car's privacy switch. */
+  function locationSharingOff(state) {
+    if (!state || !state.attributes) return false;
+    return state.attributes.location_switch === false;
+  }
+
   function formatLocationLabel(state) {
-    if (!state || isUnavailable(state)) return "Unknown";
+    if (locationSharingOff(state)) return "Location off";
+    if (!state || isUnavailable(state)) return "No location";
     const raw = String(state.state || "").trim();
-    if (!raw || raw === "unknown") return "Unknown";
+    if (!raw || raw === "unknown") return "No location";
     if (raw === "home") return "Home";
     if (raw === "not_home") return "Away";
     return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
+  function locationUnavailableHint(state) {
+    if (locationSharingOff(state)) return "Turn sharing on in the car";
+    if (!state || isUnavailable(state)) return "Tracker unavailable";
+    const raw = String(state.state || "").trim().toLowerCase();
+    if (!raw || raw === "unknown") return "Waiting for a GPS fix";
+    return "";
+  }
+
   function locationCoords(state) {
     if (!state || isUnavailable(state)) return null;
+    if (locationSharingOff(state)) return null;
     const lat = Number(state.attributes.latitude);
     const lon = Number(state.attributes.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
@@ -3505,12 +3538,15 @@
             <div class="map-pin" hidden></div>
             <div class="map-fallback">
               <ha-icon icon="mdi:map-marker"></ha-icon>
+              <div class="map-fallback-hint" hidden></div>
             </div>
             <div class="map-badge">—</div>
           </div>`;
         const stage = body.querySelector(".map-stage");
         const imgs = [...body.querySelectorAll(".map-stage img")];
         const fallback = body.querySelector(".map-fallback");
+        const fallbackIcon = body.querySelector(".map-fallback ha-icon");
+        const fallbackHint = body.querySelector(".map-fallback-hint");
         const pin = body.querySelector(".map-pin");
         let loaded = 0;
         const markLoaded = () => {
@@ -3532,6 +3568,8 @@
           mapStage: stage,
           mapImgs: imgs,
           mapFallback: fallback,
+          mapFallbackIcon: fallbackIcon,
+          mapFallbackHint: fallbackHint,
           mapPin: pin,
           mapBadge: body.querySelector(".map-badge"),
           _loaded: () => loaded,
@@ -5056,7 +5094,30 @@
           if (bodyEls.mapBadge) setText(bodyEls.mapBadge, label);
           const coords = locationCoords(location);
           const grid = osmTileGrid(coords);
+          const showUnavailable = (state) => {
+            const sharingOff = locationSharingOff(state);
+            const hint = locationUnavailableHint(state);
+            if (bodyEls.mapFallbackIcon) {
+              setIcon(
+                bodyEls.mapFallbackIcon,
+                sharingOff ? "mdi:map-marker-off" : "mdi:map-marker-question"
+              );
+            }
+            if (bodyEls.mapFallbackHint) {
+              setText(bodyEls.mapFallbackHint, hint);
+              bodyEls.mapFallbackHint.hidden = !hint;
+            }
+            if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+            if (bodyEls.mapPin) bodyEls.mapPin.hidden = true;
+          };
           if (grid && bodyEls.mapImgs && bodyEls.mapImgs.length) {
+            if (bodyEls.mapFallbackIcon) {
+              setIcon(bodyEls.mapFallbackIcon, "mdi:map-marker");
+            }
+            if (bodyEls.mapFallbackHint) {
+              setText(bodyEls.mapFallbackHint, "");
+              bodyEls.mapFallbackHint.hidden = true;
+            }
             if (bodyEls.mapStage) {
               bodyEls.mapStage.style.left = grid.left;
               bodyEls.mapStage.style.top = grid.top;
@@ -5103,8 +5164,7 @@
                 delete img.dataset.src;
               });
             }
-            if (bodyEls.mapPin) bodyEls.mapPin.hidden = true;
-            if (bodyEls.mapFallback) bodyEls.mapFallback.hidden = false;
+            showUnavailable(location);
           }
         }
       });
