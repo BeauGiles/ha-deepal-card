@@ -1321,13 +1321,13 @@
       color: var(--deepal-text);
     }
 
+    /* Heat cue only — do not style the power ring (that means climate On). */
     .tile.tile-hot {
       background:
         radial-gradient(
-          130% 100% at 50% -10%,
-          rgba(255, 132, 48, 0.42),
-          rgba(255, 100, 40, 0.12) 42%,
-          transparent 68%
+          120% 80% at 12% 0%,
+          rgba(255, 132, 48, 0.22),
+          transparent 55%
         ),
         var(--deepal-card);
     }
@@ -1336,26 +1336,6 @@
     .tile.tile-cabin.tile-hot .tile-sub,
     .tile.tile-hot .tile-sub {
       color: #ffb070;
-    }
-
-    .tile.tile-hot .power-ring {
-      border-color: rgba(255, 148, 64, 0.95);
-      color: #ff9a4a;
-      animation: hot-cabin-pulse 2s ease-in-out infinite;
-    }
-
-    .tile.tile-hot .power-ring::before {
-      border-color: rgba(255, 140, 64, 0.45);
-    }
-
-    @keyframes hot-cabin-pulse {
-      0%,
-      100% {
-        box-shadow: 0 0 0 0 rgba(255, 140, 64, 0);
-      }
-      50% {
-        box-shadow: 0 0 22px 3px rgba(255, 140, 64, 0.45);
-      }
     }
 
     .tile.tile-location .tile-body {
