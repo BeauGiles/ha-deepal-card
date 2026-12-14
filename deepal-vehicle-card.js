@@ -48,7 +48,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.4";
+  const CARD_VERSION = "1.19.5";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -1324,25 +1324,28 @@
     .tile.tile-hot {
       background:
         radial-gradient(
-          120% 90% at 50% 0%,
-          rgba(255, 120, 48, 0.28),
-          transparent 58%
+          130% 100% at 50% -10%,
+          rgba(255, 132, 48, 0.42),
+          rgba(255, 100, 40, 0.12) 42%,
+          transparent 68%
         ),
         var(--deepal-card);
     }
 
+    /* Beat .tile.tile-cabin .tile-sub specificity so Hot actually tints. */
+    .tile.tile-cabin.tile-hot .tile-sub,
     .tile.tile-hot .tile-sub {
-      color: #f0a060;
+      color: #ffb070;
     }
 
     .tile.tile-hot .power-ring {
-      border-color: rgba(255, 140, 64, 0.85);
+      border-color: rgba(255, 148, 64, 0.95);
       color: #ff9a4a;
-      animation: hot-cabin-pulse 2.2s ease-in-out infinite;
+      animation: hot-cabin-pulse 2s ease-in-out infinite;
     }
 
     .tile.tile-hot .power-ring::before {
-      border-color: rgba(255, 140, 64, 0.35);
+      border-color: rgba(255, 140, 64, 0.45);
     }
 
     @keyframes hot-cabin-pulse {
@@ -1351,7 +1354,7 @@
         box-shadow: 0 0 0 0 rgba(255, 140, 64, 0);
       }
       50% {
-        box-shadow: 0 0 18px 2px rgba(255, 140, 64, 0.35);
+        box-shadow: 0 0 22px 3px rgba(255, 140, 64, 0.45);
       }
     }
 
@@ -2418,7 +2421,8 @@
   function isHotCabin(state, climateOn) {
     if (climateOn) return false;
     const c = cabinTempCelsius(state);
-    return c != null && c >= HOT_CABIN_C;
+    // Match the rounded °C shown on the tile (e.g. 33.6 displays as 34).
+    return c != null && Math.round(c) >= HOT_CABIN_C;
   }
 
   function formatClimateTileSub(insideTemp, climateOn) {
