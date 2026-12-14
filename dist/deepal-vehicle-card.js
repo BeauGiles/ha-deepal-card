@@ -9,17 +9,18 @@
  *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
  *   font: system | rounded | condensed | modern
- *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel
+ *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|defrost|seat
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
  *   show_control_labels: true|false          # short labels under each control button
- *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel
+ *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel/defrost/seat
  *   show_range: true|false                   # estimated range under SOC (default true)
  *   show_opening_status: true|false          # open door/window lines under the car
  *   show_alerts: true|false                  # door/window/boot/tyre alert chips
  *   show_last_updated: true|false            # “Updated …” only when data is >1h old (default true)
- *   tiles: [temperature, charge]             # info: temperature|charge|location|garage
- *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel
- *                                            # use [] / both None for car + controls only
+ *   tiles: [temperature, charge]             # info: temperature|charge|location|garage|schedule
+ *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel|defrost|seat
+ *                                            # up to 2 normally; 3rd tile shows in wide layout only
+ *                                            # use [] / all None for car + controls only
  *   map_path: /dashboard-garage/0            # optional: location tile tap navigates here
  *   garage_entity: cover.garage_door         # optional: when home, map swaps to this cover
  *   theme: light | dark | auto             # default: auto (follows HA dark mode)
@@ -47,10 +48,16 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.18.6";
+  const CARD_VERSION = "1.19.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
+  /** Cabin at/above this (°C) with climate off → hot-cabin emphasis. */
+  const HOT_CABIN_C = 34;
+  /** Seat heat level when toggling on from the card (0–3). */
+  const SEAT_HEAT_ON_LEVEL = 2;
+  const MAX_TILES_STACKED = 2;
+  const MAX_TILES_WIDE = 3;
 
   /** Only show “Updated …” when telematics are at least this old. */
   const LAST_UPDATED_STALE_MS = 60 * 60 * 1000;
@@ -102,6 +109,7 @@
       font: "Font",
       tile_left: "Left tile",
       tile_right: "Right tile",
+      tile_extra: "Third tile (wide only)",
       control_1: "Control 1",
       control_2: "Control 2",
       control_3: "Control 3",
@@ -160,7 +168,10 @@
       return "Auto follows the paint wash. Soft is the cool app-style gradient. Paint washes adapt to light/dark theme.";
     }
     if (schema.name === "confirm_actions") {
-      return "Require a second tap within a few seconds for lock, windows, boot, climate, and wheel heat.";
+      return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, defrost, and seat heat.";
+    }
+    if (schema.name === "tile_extra") {
+      return "Shown only in wide layout on a wide card. Hidden when the card stacks on a phone.";
     }
     if (schema.name === "show_range") {
       return "Range line under the state of charge.";
@@ -344,6 +355,8 @@
     "horn",
     "climate",
     "wheel",
+    "defrost",
+    "seat",
   ];
   const CONTROL_KEYS = ACTION_KEYS;
   const ACTION_OPTIONS = [
@@ -354,10 +367,18 @@
     { value: "horn", label: "Honk horn" },
     { value: "climate", label: "Climate on / off" },
     { value: "wheel", label: "Steering wheel heating" },
+    { value: "defrost", label: "Front defrost" },
+    { value: "seat", label: "Driver seat heat" },
     { value: "", label: "None" },
   ];
   const CONTROL_OPTIONS = ACTION_OPTIONS;
-  const INFO_TILE_TYPES = ["temperature", "charge", "location", "garage"];
+  const INFO_TILE_TYPES = [
+    "temperature",
+    "charge",
+    "location",
+    "garage",
+    "schedule",
+  ];
   const TILE_TYPES = [...INFO_TILE_TYPES, ...ACTION_KEYS];
   const TILE_OPTIONS = [
     { value: "", label: "None" },
@@ -365,6 +386,7 @@
     { value: "charge", label: "Charge (power, ETA, limit)" },
     { value: "location", label: "Location / map" },
     { value: "garage", label: "Garage door" },
+    { value: "schedule", label: "Charge schedule" },
     { value: "lock", label: "Doors lock / unlock" },
     { value: "windows", label: "Windows up / down" },
     { value: "boot", label: "Boot open / close" },
@@ -372,6 +394,8 @@
     { value: "horn", label: "Honk horn" },
     { value: "climate", label: "Climate on / off" },
     { value: "wheel", label: "Steering wheel heating" },
+    { value: "defrost", label: "Front defrost" },
+    { value: "seat", label: "Driver seat heat" },
   ];
   const ACTION_META = {
     lock: {
@@ -401,6 +425,16 @@
       iconAlt: "mdi:fan",
     },
     wheel: { title: "Wheel heat", short: "Wheel", icon: "mdi:steering" },
+    defrost: {
+      title: "Defrost",
+      short: "Defrost",
+      icon: "mdi:car-defrost-front",
+    },
+    seat: {
+      title: "Seat heat",
+      short: "Seat",
+      icon: "mdi:car-seat-heater",
+    },
   };
   const FONT_PRESETS = {
     system:
@@ -523,10 +557,21 @@
       domain: "switch",
       slot: "wheelHeat",
     },
+    {
+      key: "front_defrost_control",
+      domain: "switch",
+      slot: "defrost",
+    },
+    {
+      key: "driver_seat_heating_control",
+      domain: "number",
+      slot: "seatHeat",
+    },
     { key: "remain_charge_time_hhmm", domain: "sensor", slot: "remainChargeTime" },
     { key: "charging_power", domain: "sensor", slot: "chargePower" },
     { key: "charge_limit_control", domain: "number", slot: "chargeLimit" },
     { key: "charge_schedule_control", domain: "switch", slot: "chargeSchedule" },
+    { key: "power_status", domain: "sensor", slot: "powerStatus" },
     { key: "any_window_open", domain: "binary_sensor", slot: "anyWindow" },
     { key: "any_door_open", domain: "binary_sensor", slot: "anyDoor" },
     { key: "front_left_door_open", domain: "binary_sensor", slot: "doorFl" },
@@ -587,6 +632,13 @@
     steering_wheel_heating_control: "wheelHeat",
     wheel_heat: "wheelHeat",
     wheel: "wheelHeat",
+    front_defrost: "defrost",
+    front_defrost_control: "defrost",
+    defrost: "defrost",
+    driver_seat_heating: "seatHeat",
+    driver_seat_heating_control: "seatHeat",
+    seat_heat: "seatHeat",
+    seat: "seatHeat",
     remain_charge_time: "remainChargeTime",
     remain_charge_time_hhmm: "remainChargeTime",
     charge_power: "chargePower",
@@ -596,6 +648,9 @@
     max_soc_percent: "chargeLimit",
     charge_schedule: "chargeSchedule",
     charge_schedule_control: "chargeSchedule",
+    schedule: "chargeSchedule",
+    power_status: "powerStatus",
+    power: "powerStatus",
     any_window: "anyWindow",
     any_window_open: "anyWindow",
     any_door: "anyDoor",
@@ -1237,6 +1292,10 @@
       grid-template-columns: 1fr;
     }
 
+    .tiles.triple {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
     .tile.tile-location {
       padding: 0;
       overflow: hidden;
@@ -1260,6 +1319,40 @@
       font-size: 15px;
       font-weight: 600;
       color: var(--deepal-text);
+    }
+
+    .tile.tile-hot {
+      background:
+        radial-gradient(
+          120% 90% at 50% 0%,
+          rgba(255, 120, 48, 0.28),
+          transparent 58%
+        ),
+        var(--deepal-card);
+    }
+
+    .tile.tile-hot .tile-sub {
+      color: #f0a060;
+    }
+
+    .tile.tile-hot .power-ring {
+      border-color: rgba(255, 140, 64, 0.85);
+      color: #ff9a4a;
+      animation: hot-cabin-pulse 2.2s ease-in-out infinite;
+    }
+
+    .tile.tile-hot .power-ring::before {
+      border-color: rgba(255, 140, 64, 0.35);
+    }
+
+    @keyframes hot-cabin-pulse {
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 rgba(255, 140, 64, 0);
+      }
+      50% {
+        box-shadow: 0 0 18px 2px rgba(255, 140, 64, 0.35);
+      }
     }
 
     .tile.tile-location .tile-body {
@@ -2294,6 +2387,33 @@
     return `Cabin ${state.state}${unit.includes("°") ? unit : ` ${unit}`}`;
   }
 
+  function cabinTempCelsius(state) {
+    if (!state || isUnavailable(state)) return null;
+    const num = Number(state.state);
+    if (!Number.isFinite(num)) return null;
+    const unit = String(
+      (state.attributes && state.attributes.unit_of_measurement) || "°C"
+    ).toLowerCase();
+    if (unit.includes("f")) return ((num - 32) * 5) / 9;
+    return num;
+  }
+
+  function isHotCabin(state, climateOn) {
+    if (climateOn) return false;
+    const c = cabinTempCelsius(state);
+    return c != null && c >= HOT_CABIN_C;
+  }
+
+  function formatClimateTileSub(insideTemp, climateOn) {
+    if (!insideTemp || isUnavailable(insideTemp)) {
+      return climateOn ? "Cabin · On" : "Cabin · Off";
+    }
+    const base = formatTemp(insideTemp);
+    if (climateOn) return `${base} · On`;
+    if (isHotCabin(insideTemp, false)) return `${base} · Hot`;
+    return `${base} · Off`;
+  }
+
   function isHttpUrl(value) {
     return (
       typeof value === "string" &&
@@ -2505,17 +2625,31 @@
     return /^in\s*use$/i.test(String(vehicleStatus.state || "").trim());
   }
 
+  function isPowerOff(powerStatus) {
+    if (!powerStatus || isUnavailable(powerStatus)) return false;
+    return /^off$/i.test(String(powerStatus.state || "").trim());
+  }
+
   function formatChargingStatus(powerState) {
     const power = formatChargePower(powerState);
     return power ? `Charging · ${power}` : "Charging";
   }
 
   function deriveVehicleStatus(ctx) {
-    const { lock, charging, plugged, climateOn, vehicleStatus, power } = ctx;
+    const {
+      lock,
+      charging,
+      plugged,
+      climateOn,
+      vehicleStatus,
+      power,
+      powerStatus,
+    } = ctx;
 
     // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
+    // "Asleep" uses power_status Off (HV asleep), not connect_status.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", kind: "unlocked", attention: true };
     }
@@ -2538,7 +2672,13 @@
       return { text: "Climate on", kind: "climate", attention: false };
     }
     if (lock && !isUnavailable(lock) && lock.state === "locked") {
+      if (isPowerOff(powerStatus)) {
+        return { text: "Asleep", kind: "asleep", attention: false };
+      }
       return { text: "Locked", kind: "locked", attention: false };
+    }
+    if (isPowerOff(powerStatus)) {
+      return { text: "Asleep", kind: "asleep", attention: false };
     }
     return { text: "", kind: "", attention: false };
   }
@@ -2778,6 +2918,29 @@
     ) {
       return "wheel";
     }
+    if (
+      key === "front_defrost" ||
+      key === "defrost_front" ||
+      key === "windscreen_defrost"
+    ) {
+      return "defrost";
+    }
+    if (
+      key === "seat_heat" ||
+      key === "seat_heater" ||
+      key === "driver_seat" ||
+      key === "driver_seat_heat" ||
+      key === "driver_seat_heating"
+    ) {
+      return "seat";
+    }
+    if (
+      key === "charge_schedule" ||
+      key === "charging_schedule" ||
+      key === "sched"
+    ) {
+      return "schedule";
+    }
     return key;
   }
 
@@ -2803,9 +2966,11 @@
     if (
       !Array.isArray(raw) &&
       config &&
-      (config.tile_left != null || config.tile_right != null)
+      (config.tile_left != null ||
+        config.tile_right != null ||
+        config.tile_extra != null)
     ) {
-      raw = [config.tile_left, config.tile_right];
+      raw = [config.tile_left, config.tile_right, config.tile_extra];
     }
     if (!Array.isArray(raw)) return [...DEFAULT_TILES];
     const out = [];
@@ -2828,7 +2993,7 @@
       if (TILE_TYPES.includes(aliased) && !out.includes(aliased)) {
         out.push(aliased);
       }
-      if (out.length >= 2) break;
+      if (out.length >= MAX_TILES_WIDE) break;
     }
     return out;
   }
@@ -2836,6 +3001,7 @@
   /**
    * Location map swaps while useful:
    * plugged/charging → charge; else at home with a garage cover → garage.
+   * Wide (non-narrow) cards can show a third tile; stacked layouts keep two.
    */
   function resolveActiveTiles(
     config,
@@ -2844,10 +3010,11 @@
       charging = false,
       atHome = false,
       garageAvailable = false,
+      wideLayout = false,
     } = {}
   ) {
+    const limit = wideLayout ? MAX_TILES_WIDE : MAX_TILES_STACKED;
     const base = parseTiles(config);
-    if (!(plugged || charging || (atHome && garageAvailable))) return base;
     const out = [];
     for (const tile of base) {
       let next = tile;
@@ -2856,8 +3023,9 @@
         else if (atHome && garageAvailable) next = "garage";
       }
       if (!out.includes(next)) out.push(next);
+      if (out.length >= limit) break;
     }
-    return out.slice(0, 2);
+    return out;
   }
 
   function resolveGarageEntity(config, entities) {
@@ -3084,6 +3252,13 @@
       if (this._narrow === narrow) return;
       this._narrow = narrow;
       this.toggleAttribute("data-narrow", narrow);
+      // Third tile only appears in wide+not-narrow; refresh when that flips.
+      this._lastSignature = "";
+      this._update();
+    }
+
+    _wideTileLayout() {
+      return this._isWide() && !this._narrow;
     }
 
     static getStubConfig() {
@@ -3396,6 +3571,17 @@
         };
         return this._tileEls.garage;
       }
+      if (type === "schedule") {
+        body.innerHTML = `
+          <div class="action-glyph">
+            <ha-icon icon="mdi:calendar-clock"></ha-icon>
+          </div>`;
+        this._tileEls.schedule = {
+          glyph: body.querySelector(".action-glyph"),
+          icon: body.querySelector("ha-icon"),
+        };
+        return this._tileEls.schedule;
+      }
       if (ACTION_KEYS.includes(type)) {
         const meta = ACTION_META[type] || { title: type, icon: "mdi:car" };
         body.innerHTML = `
@@ -3422,19 +3608,21 @@
         charging,
         atHome,
         garageAvailable,
+        wideLayout: this._wideTileLayout(),
       });
       this._tileTypes = types;
       if (this._els.tilesRow) {
         this._els.tilesRow.hidden = types.length === 0;
         this._els.tilesRow.classList.toggle("single", types.length === 1);
+        this._els.tilesRow.classList.toggle("triple", types.length >= 3);
       }
-      const slots = [this._els.tile0, this._els.tile1];
+      const slots = [this._els.tile0, this._els.tile1, this._els.tile2];
       slots.forEach((tileEl, index) => {
         if (!tileEl) return;
         const type = types[index];
         if (!type) {
           tileEl.hidden = true;
-          tileEl.classList.remove("tile-location", "tile-cabin");
+          tileEl.classList.remove("tile-location", "tile-cabin", "tile-hot");
           return;
         }
         tileEl.hidden = false;
@@ -3443,6 +3631,7 @@
           "tile-cabin",
           type === "temperature" || type === "climate"
         );
+        if (type !== "temperature") tileEl.classList.remove("tile-hot");
         this._ensureTileBody(tileEl, type);
       });
     }
@@ -3573,6 +3762,14 @@
                   <ha-icon icon="mdi:steering"></ha-icon>
                   <span class="ctrl-label">Wheel</span>
                 </button>
+                <button class="ctrl-btn" data-action="defrost" disabled title="Front defrost" hidden>
+                  <ha-icon icon="mdi:car-defrost-front"></ha-icon>
+                  <span class="ctrl-label">Defrost</span>
+                </button>
+                <button class="ctrl-btn" data-action="seat" disabled title="Driver seat heat" hidden>
+                  <ha-icon icon="mdi:car-seat-heater"></ha-icon>
+                  <span class="ctrl-label">Seat</span>
+                </button>
               </div>
             </div>
 
@@ -3585,6 +3782,11 @@
               <button class="tile" data-tile="1" type="button">
                 <div class="tile-title">Charge</div>
                 <div class="tile-sub">Ready</div>
+                <div class="tile-body"></div>
+              </button>
+              <button class="tile" data-tile="2" type="button" hidden>
+                <div class="tile-title">Extra</div>
+                <div class="tile-sub">—</div>
                 <div class="tile-body"></div>
               </button>
             </div>
@@ -3625,9 +3827,12 @@
         ctrl_horn: root.querySelector('[data-action="horn"]'),
         ctrl_climate: root.querySelector('[data-action="climate"]'),
         ctrl_wheel: root.querySelector('[data-action="wheel"]'),
+        ctrl_defrost: root.querySelector('[data-action="defrost"]'),
+        ctrl_seat: root.querySelector('[data-action="seat"]'),
         tilesRow: root.querySelector(".tiles"),
         tile0: root.querySelector('[data-tile="0"]'),
         tile1: root.querySelector('[data-tile="1"]'),
+        tile2: root.querySelector('[data-tile="2"]'),
         toast: root.querySelector(".toast"),
       };
       // Back-compat aliases used by older helper paths during this refactor.
@@ -3883,6 +4088,8 @@
       }
       if (key === "climate") return this._toggleClimate();
       if (key === "wheel") return this._toggleWheel();
+      if (key === "defrost") return this._toggleDefrost();
+      if (key === "seat") return this._toggleSeatHeat();
       return null;
     }
 
@@ -4052,6 +4259,73 @@
       }
     }
 
+    async _toggleDefrost() {
+      const entityId = this._entities.defrost;
+      const state = stateObj(this._hass, entityId);
+      if (!entityId || !state || isUnavailable(state) || this._busy) return;
+      const on = state.state === "on";
+      const label = on ? "Turn off defrost" : "Turn on defrost";
+      if (!this._confirm("defrost", label)) return;
+      this._busy = entityId;
+      this._update();
+      try {
+        await this._callService("switch", on ? "turn_off" : "turn_on", {
+          entity_id: entityId,
+        });
+        this._showToast(on ? "Defrost off." : "Defrost on.");
+      } catch (err) {
+        this._showToast(err?.message || "Defrost command failed");
+      } finally {
+        this._busy = null;
+        this._update();
+      }
+    }
+
+    async _toggleSeatHeat() {
+      const entityId = this._entities.seatHeat;
+      const state = stateObj(this._hass, entityId);
+      if (!entityId || !state || isUnavailable(state) || this._busy) return;
+      const level = Number(state.state);
+      const on = Number.isFinite(level) && level > 0;
+      const next = on ? 0 : SEAT_HEAT_ON_LEVEL;
+      const label = on ? "Turn off seat heat" : "Turn on seat heat";
+      if (!this._confirm("seat", label)) return;
+      this._busy = entityId;
+      this._update();
+      try {
+        await this._callService("number", "set_value", {
+          entity_id: entityId,
+          value: next,
+        });
+        this._showToast(on ? "Seat heat off." : "Seat heat on.");
+      } catch (err) {
+        this._showToast(err?.message || "Seat heat command failed");
+      } finally {
+        this._busy = null;
+        this._update();
+      }
+    }
+
+    async _toggleChargeSchedule() {
+      const entityId = this._entities.chargeSchedule;
+      const state = stateObj(this._hass, entityId);
+      if (!entityId || !state || isUnavailable(state) || this._busy) return;
+      const on = state.state === "on";
+      this._busy = entityId;
+      this._update();
+      try {
+        await this._callService("switch", on ? "turn_off" : "turn_on", {
+          entity_id: entityId,
+        });
+        this._showToast(on ? "Schedule off." : "Schedule on.");
+      } catch (err) {
+        this._showToast(err?.message || "Schedule command failed");
+      } finally {
+        this._busy = null;
+        this._update();
+      }
+    }
+
     _cycleHeroAngle() {
       if (!cycleAngleEnabled(this._config)) return;
       const angles = availableAngles(this._config);
@@ -4096,6 +4370,10 @@
       }
       if (type === "garage") {
         this._moreInfo(resolveGarageEntity(this._config, this._entities));
+        return;
+      }
+      if (type === "schedule") {
+        this._toggleChargeSchedule();
       }
     }
 
@@ -4105,6 +4383,7 @@
         hero,
         tile0,
         tile1,
+        tile2,
         alertDoor,
         alertWindow,
         alertBoot,
@@ -4147,6 +4426,7 @@
       };
       bindTile(tile0, 0);
       bindTile(tile1, 1);
+      bindTile(tile2, 2);
 
       this._handlersBound = true;
     }
@@ -4168,6 +4448,7 @@
       parts.push(`show_title:${showTitle(this._config) ? "1" : "0"}`);
       parts.push(`name:${this._cardTitle()}`);
       parts.push(`layout:${this._isWide() ? "wide" : "standard"}`);
+      parts.push(`narrow:${this._narrow ? "1" : "0"}`);
       parts.push(`density:${densityMode(this._config)}`);
       parts.push(`font:${resolveFontFamily(this._config)}`);
       parts.push(`controls:${parseControls(this._config).join(",")}`);
@@ -4229,6 +4510,7 @@
       const pluggedDc = stateObj(this._hass, this._entities.pluggedDc);
       const tireWarn = stateObj(this._hass, this._entities.tireWarn);
       const vehicleUse = stateObj(this._hass, this._entities.vehicleStatus);
+      const powerStatus = stateObj(this._hass, this._entities.powerStatus);
       const plugged = isOn(pluggedAc) || isOn(pluggedDc);
 
       const rangeValue =
@@ -4254,6 +4536,7 @@
         climateOn,
         vehicleStatus: vehicleUse,
         power: chargePower,
+        powerStatus,
       });
       const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
         locked,
@@ -4459,6 +4742,13 @@
       const bootOpen = isOn(boot);
       const wheelState = stateObj(this._hass, this._entities.wheelHeat);
       const wheelOn = !!(wheelState && wheelState.state === "on");
+      const defrostState = stateObj(this._hass, this._entities.defrost);
+      const defrostOn = !!(defrostState && defrostState.state === "on");
+      const seatState = stateObj(this._hass, this._entities.seatHeat);
+      const seatLevel = seatState && !isUnavailable(seatState)
+        ? Number(seatState.state)
+        : NaN;
+      const seatOn = Number.isFinite(seatLevel) && seatLevel > 0;
 
       const actionState = {
         lock: {
@@ -4531,6 +4821,22 @@
           label: wheelOn ? "On" : "Off",
           action: wheelOn ? "Heat off" : "Heat on",
         },
+        defrost: {
+          disabled: !this._entities.defrost,
+          busy: this._busy === this._entities.defrost,
+          on: defrostOn,
+          icon: "mdi:car-defrost-front",
+          label: defrostOn ? "On" : "Off",
+          action: defrostOn ? "Defrost off" : "Defrost on",
+        },
+        seat: {
+          disabled: !this._entities.seatHeat,
+          busy: this._busy === this._entities.seatHeat,
+          on: seatOn,
+          icon: "mdi:car-seat-heater",
+          label: seatOn ? `Level ${Math.round(seatLevel)}` : "Off",
+          action: seatOn ? "Seat off" : "Seat on",
+        },
       };
       this._actionState = actionState;
 
@@ -4577,6 +4883,7 @@
         location,
         garageId,
         garageState,
+        chargeSchedule,
       });
     }
 
@@ -4590,8 +4897,9 @@
       location,
       garageId,
       garageState,
+      chargeSchedule,
     }) {
-      const slots = [this._els.tile0, this._els.tile1];
+      const slots = [this._els.tile0, this._els.tile1, this._els.tile2];
       this._tileTypes.forEach((type, index) => {
         const tileEl = slots[index];
         if (!tileEl || tileEl.hidden) return;
@@ -4604,17 +4912,16 @@
             setText(title, "");
             title.hidden = true;
           }
-          const climateLabel = deriveClimateTile(climateOn, insideTemp);
-          if (!insideTemp || isUnavailable(insideTemp)) {
-            setText(sub, climateLabel);
-          } else {
-            setText(sub, formatTemp(insideTemp));
-          }
+          const hot = isHotCabin(insideTemp, climateOn);
+          setText(sub, formatClimateTileSub(insideTemp, climateOn));
+          tileEl.classList.toggle("tile-hot", hot);
           if (bodyEls && bodyEls.powerRing) {
             bodyEls.powerRing.classList.toggle("on", climateOn);
           }
           return;
         }
+
+        tileEl.classList.remove("tile-hot");
 
         if (type === "charge") {
           setText(title, chargingOn ? "Charging" : "Charge");
@@ -4646,6 +4953,26 @@
             bodyEls.socCaption.hidden = !showCaption;
             if (showCaption) setText(bodyEls.socCaption, chargeRing.caption);
           }
+          return;
+        }
+
+        if (type === "schedule") {
+          const scheduleOn = !!(chargeSchedule && chargeSchedule.state === "on");
+          const available =
+            !!this._entities.chargeSchedule &&
+            chargeSchedule &&
+            !isUnavailable(chargeSchedule);
+          if (title) {
+            title.hidden = false;
+            setText(title, "Schedule");
+          }
+          setText(
+            sub,
+            !available ? "Unavailable" : scheduleOn ? "On" : "Off"
+          );
+          if (!bodyEls) return;
+          if (bodyEls.icon) setIcon(bodyEls.icon, "mdi:calendar-clock");
+          if (bodyEls.glyph) bodyEls.glyph.classList.toggle("on", scheduleOn);
           return;
         }
 
@@ -4856,6 +5183,8 @@
                   <option value="temperature">Temperature (cabin)</option>
                   <option value="charge">Charge (power, ETA, limit)</option>
                   <option value="location">Location / map</option>
+                  <option value="garage">Garage door</option>
+                  <option value="schedule">Charge schedule</option>
                   <option value="lock">Doors lock / unlock</option>
                   <option value="windows">Windows up / down</option>
                   <option value="boot">Boot open / close</option>
@@ -4863,6 +5192,8 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
                 </select>
                 <label style="display:block;margin-bottom:6px;">Right tile</label>
                 <select id="tile_right" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
@@ -4870,6 +5201,8 @@
                   <option value="temperature">Temperature (cabin)</option>
                   <option value="charge">Charge (power, ETA, limit)</option>
                   <option value="location">Location / map</option>
+                  <option value="garage">Garage door</option>
+                  <option value="schedule">Charge schedule</option>
                   <option value="lock">Doors lock / unlock</option>
                   <option value="windows">Windows up / down</option>
                   <option value="boot">Boot open / close</option>
@@ -4877,6 +5210,26 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
+                </select>
+                <label style="display:block;margin-bottom:6px;">Third tile (wide only)</label>
+                <select id="tile_extra" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
+                  <option value="">None</option>
+                  <option value="temperature">Temperature (cabin)</option>
+                  <option value="charge">Charge (power, ETA, limit)</option>
+                  <option value="location">Location / map</option>
+                  <option value="garage">Garage door</option>
+                  <option value="schedule">Charge schedule</option>
+                  <option value="lock">Doors lock / unlock</option>
+                  <option value="windows">Windows up / down</option>
+                  <option value="boot">Boot open / close</option>
+                  <option value="lights">Flash lights</option>
+                  <option value="horn">Honk horn</option>
+                  <option value="climate">Climate on / off</option>
+                  <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
                 </select>
               </fieldset>
               <fieldset style="border:1px solid rgba(127,127,127,0.35);border-radius:8px;padding:10px 12px;margin:0 0 14px;">
@@ -4890,6 +5243,8 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
                 <label style="display:block;margin-bottom:6px;">Vehicle control 2</label>
@@ -4901,6 +5256,8 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
                 <label style="display:block;margin-bottom:6px;">Vehicle control 3</label>
@@ -4912,6 +5269,8 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
                 <label style="display:block;margin-bottom:6px;">Vehicle control 4</label>
@@ -4923,6 +5282,8 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
+                  <option value="defrost">Front defrost</option>
+                  <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
               </fieldset>
@@ -4987,6 +5348,7 @@
           const font = this.querySelector("#font");
           const tileLeft = this.querySelector("#tile_left");
           const tileRight = this.querySelector("#tile_right");
+          const tileExtra = this.querySelector("#tile_extra");
           const control1 = this.querySelector("#control_1");
           const control2 = this.querySelector("#control_2");
           const control3 = this.querySelector("#control_3");
@@ -5015,6 +5377,7 @@
               ? ""
               : tiles[0] || "";
           tileRight.value = tiles[1] || "";
+          if (tileExtra) tileExtra.value = tiles[2] || "";
           control1.value = slots[0] || "";
           control2.value = slots[1] || "";
           control3.value = slots[2] || "";
@@ -5031,7 +5394,8 @@
               control3.value,
               control4.value,
             ]);
-            const nextTiles = [tileLeft.value, tileRight.value].filter(Boolean);
+            const nextTiles = [tileLeft.value, tileRight.value, tileExtra ? tileExtra.value : ""]
+              .filter(Boolean);
             this._config = withFullGridOptions({
               ...this._config,
               entity: input.value.trim(),
@@ -5053,6 +5417,7 @@
             delete this._config.wide;
             delete this._config.tile_left;
             delete this._config.tile_right;
+            delete this._config.tile_extra;
             delete this._config.location_path;
             delete this._config.map_url;
             fireEvent(this, "config-changed", { config: this._config });
@@ -5064,6 +5429,7 @@
           font.onchange = emit;
           tileLeft.onchange = emit;
           tileRight.onchange = emit;
+          if (tileExtra) tileExtra.onchange = emit;
           control1.onchange = emit;
           control2.onchange = emit;
           control3.onchange = emit;
@@ -5092,13 +5458,14 @@
             value.control_3,
             value.control_4,
           ]);
-          const nextTiles = [value.tile_left, value.tile_right].filter(Boolean);
+          const nextTiles = [value.tile_left, value.tile_right, value.tile_extra].filter(Boolean);
           delete value.control_1;
           delete value.control_2;
           delete value.control_3;
           delete value.control_4;
           delete value.tile_left;
           delete value.tile_right;
+          delete value.tile_extra;
           delete value.show_lock;
           delete value.show_windows;
           delete value.show_boot;
@@ -5144,6 +5511,7 @@
             ? ""
             : tiles[0] || "",
         tile_right: tiles[1] || "",
+        tile_extra: tiles[2] || "",
         control_1: slots[0] || "",
         control_2: slots[1] || "",
         control_3: slots[2] || "",
@@ -5420,6 +5788,15 @@
                 },
                 {
                   name: "tile_right",
+                  selector: {
+                    select: {
+                      options: TILE_OPTIONS,
+                      mode: "dropdown",
+                    },
+                  },
+                },
+                {
+                  name: "tile_extra",
                   selector: {
                     select: {
                       options: TILE_OPTIONS,
