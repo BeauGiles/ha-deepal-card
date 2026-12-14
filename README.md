@@ -65,7 +65,7 @@ grid_options:
   columns: full
 ```
 
-**Location tile** uses `device_tracker.*_location` (Home / Away / zone) and shows a zoomed OpenStreetMap preview with a pin when GPS is available. Tap opens tracker more-info by default, or set `map_path: /dashboard-garage/0` (path or full HA URL) to navigate to a dashboard/view instead.
+**Location tile** uses `device_tracker.*_location` (Home / Away / zone) and shows a zoomed OpenStreetMap preview with a pin when GPS is available. If the car’s location sharing is off (`location_switch: false`), the map is replaced with a clear **Location off** state instead of a vague Unknown. Tap opens tracker more-info by default, or set `map_path: /dashboard-garage/0` (path or full HA URL) to navigate to a dashboard/view instead.
 
 Set `garage_entity: cover.your_door` (or `entities.garage`) to swap that map for garage open/close controls while the car is **Home**. Plugged / charging still prefers the charge tile over both.
 
