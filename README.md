@@ -33,14 +33,15 @@ controls:              # optional; up to 4 of the actions below
   - lights
 show_controls_title: true   # “Vehicle control” heading above the buttons
 show_control_labels: false  # next-action labels under buttons (Unlock, ⬇️ Windows, …)
-confirm_actions: true       # double-tap confirm for lock / windows / boot / climate / wheel
+confirm_actions: true       # double-tap confirm for lock / windows / boot / climate / wheel / defrost / seat
 show_range: true            # estimated range under SOC
 show_opening_status: true   # open doors / windows lines under the car
 show_alerts: true           # door / window / boot / tyre alert chips
 show_last_updated: true     # “Updated … ago” only when telematics are >1 hour old
-tiles:                 # optional bottom tiles (max 2). Use [] for none (car + controls only)
+tiles:                 # optional bottom tiles (max 2; 3rd shows in wide only). Use [] for none
   - temperature
   - location
+  - schedule           # optional third tile on wide cards
 map_path: /dashboard-garage/0   # optional; location tile navigates here on tap
 garage_entity: cover.garage_door  # optional; when Home, map swaps to garage open/close
 theme: auto            # follow HA light/dark (use dark only if you want a forced dark card)
@@ -99,7 +100,7 @@ Paint washes adapt to theme: in **dark** mode the whole card is the studio showr
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**. Windows controls are visually quiet when the windows are already closed.
+`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**. Windows controls are visually quiet when the windows are already closed.
 
 ### Optional entity overrides
 
@@ -122,6 +123,8 @@ entities:
   inside_temp: sensor.my_car_inside_temperature
   climate: climate.my_car_cabin_climate
   steering_wheel_heating_control: switch.my_car_steering_wheel_heating
+  front_defrost_control: switch.my_car_front_defrost
+  driver_seat_heating_control: number.my_car_driver_seat_heating
   remain_charge_time_hhmm: sensor.my_car_remaining_charge_time_h_mm
   charging_power: sensor.my_car_charging_power
   charge_limit_control: number.my_car_charge_limit
@@ -134,6 +137,7 @@ entities:
   tire_low_pressure: binary_sensor.my_car_low_tyre_pressure
   connect_status: binary_sensor.my_car_online
   vehicle_status: sensor.my_car_vehicle_status
+  power_status: sensor.my_car_power_status
   location: device_tracker.my_car_location
 ```
 
@@ -148,14 +152,17 @@ entities:
 | Honk horn | Tap to honk (no confirm) |
 | Climate | Tap to toggle cabin climate on / off |
 | Steering wheel heating | Tap to toggle wheel heat on / off |
+| Front defrost | Optional control; toggles the defrost switch when the car exposes it |
+| Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
+| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked + power off) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
 | Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
-| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel` (max 4) |
-| Bottom tiles | Card editor left/right dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`) or the same actions as controls. Max 2. Use `tiles: []` (or both dropdowns **None**) for car + controls only |
-| Temperature tile | Cabin temp; power ring shows climate running |
+| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
+| Bottom tiles | Card editor left/right/third dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`, `schedule`) or the same actions as controls. Max 2 when stacked; 3rd tile on wide only. Use `tiles: []` (or all **None**) for car + controls only |
+| Temperature tile | Cabin temp · On/Off/Hot; power ring shows climate running; warm pulse when ≥34°C and off |
 | Charge tile | **Charging:** `11 kW · 1:23 left` + ETA/kW in the ring · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
+| Schedule tile | Toggle charging schedule on/off |
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
 | Garage tile | Open/close a `cover.*` door; auto-swaps in for the map when Home if `garage_entity` is set |
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
