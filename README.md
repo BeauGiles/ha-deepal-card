@@ -4,6 +4,12 @@ Lovelace card that mirrors the official Deepal app **home** screen for use with 
 
 Shows state of charge + estimated range up top (tap either for more-info / history), a vehicle status line (Locked / Unlocked / open doors, etc.), Cosmic Yellow cutouts, vehicle controls, and optional bottom tiles (temperature, charge, location, or action shortcuts).
 
+Examples use a car named **Cosmic**. Entity ids use `cosmic_s07` (Home Assistant’s slug for `cosmic-s07`).
+
+![Cosmic charging](docs/images/charging.jpg)
+
+![Cosmic wide layout](docs/images/wide.jpg)
+
 ## Requirements
 
 - Home Assistant with [HACS](https://hacs.xyz)
@@ -20,9 +26,9 @@ Shows state of charge + estimated range up top (tap either for more-info / histo
 
 ```yaml
 type: custom:deepal-vehicle-card
-entity: sensor.my_car_estimated_range
+entity: sensor.cosmic_s07_estimated_range
 show_title: true       # false hides the title completely
-name: Olive            # optional title text; blank uses the HA device name
+name: Cosmic           # optional title text; blank uses the HA device name
 layout: wide           # optional; side-by-side on wide cards, stacks on phones / narrow columns
 density: compact       # compact | comfortable (tighter padding / shorter card)
 font: modern           # system | rounded | condensed | modern (or font_family: "…")
@@ -49,9 +55,10 @@ paint: cosmic          # Cosmic Yellow cutouts (+ matching wash when background:
 angle: sidefront       # sidefront | side | sideback
 cycle_angle: true      # false locks the camera angle (no tap-to-cycle)
 background: auto       # auto = paint wash; soft = cool app gradient; or a studio colour
+charge_animation: sweep # sweep (left to right) | pulse (soft glow) | off
 ```
 
-`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Olive). Set `show_title: false` to hide it entirely.
+`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Cosmic). Set `show_title: false` to hide it entirely.
 
 When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`), and the status under the car shows **Charging · 9.9 kW** when power is available.
 
@@ -59,7 +66,7 @@ In a **sections** dashboard the card fills the whole section (`grid_options.colu
 
 ```yaml
 type: custom:deepal-vehicle-card
-entity: number.garage_olive_charge_limit
+entity: number.cosmic_s07_charge_limit
 layout: wide   # optional — controls beside the car
 grid_options:
   columns: full
@@ -106,41 +113,41 @@ With `theme: auto` (recommended), the card reads the Home Assistant shell backgr
 
 ```yaml
 type: custom:deepal-vehicle-card
-entity: sensor.my_car_estimated_range
+entity: sensor.cosmic_s07_estimated_range
 entities:
-  range: sensor.my_car_estimated_range
-  soc: sensor.my_car_state_of_charge
-  charge_status: sensor.my_car_charging_status
-  charging: binary_sensor.my_car_charging
-  image: image.my_car_vehicle_image
-  lock: lock.my_car_doors
-  windows_lower: button.my_car_lower_windows
-  windows_raise: button.my_car_raise_windows
-  boot_open: button.my_car_open_boot
-  boot_close: button.my_car_close_boot
-  flash_lights: button.my_car_flash_lights
-  honk_horn: button.my_car_honk_horn
-  inside_temp: sensor.my_car_inside_temperature
-  climate: climate.my_car_cabin_climate
-  steering_wheel_heating_control: switch.my_car_steering_wheel_heating
-  front_defrost_control: switch.my_car_front_defrost
-  driver_seat_heating_control: number.my_car_driver_seat_heating
-  remain_charge_time_hhmm: sensor.my_car_remaining_charge_time_h_mm
-  charging_power: sensor.my_car_charging_power
-  charge_limit_control: number.my_car_charge_limit
-  charge_schedule_control: switch.my_car_charging_schedule
-  any_window_open: binary_sensor.my_car_any_window
-  any_door_open: binary_sensor.my_car_any_door
-  trunk: binary_sensor.my_car_boot
-  hood: binary_sensor.my_car_hood
-  charge_con_status: binary_sensor.my_car_charge_cable
-  tire_low_pressure: binary_sensor.my_car_low_tyre_pressure
-  warning_tpms: binary_sensor.my_car_tyre_pressure_warning_light
-  warning_12v_battery: binary_sensor.my_car_12_v_battery_warning_light
-  connect_status: binary_sensor.my_car_online
-  vehicle_status: sensor.my_car_vehicle_status
-  power_status: sensor.my_car_power_status
-  location: device_tracker.my_car_location
+  range: sensor.cosmic_s07_estimated_range
+  soc: sensor.cosmic_s07_state_of_charge
+  charge_status: sensor.cosmic_s07_charging_status
+  charging: binary_sensor.cosmic_s07_charging
+  image: image.cosmic_s07_vehicle_image
+  lock: lock.cosmic_s07_doors
+  windows_lower: button.cosmic_s07_lower_windows
+  windows_raise: button.cosmic_s07_raise_windows
+  boot_open: button.cosmic_s07_open_boot
+  boot_close: button.cosmic_s07_close_boot
+  flash_lights: button.cosmic_s07_flash_lights
+  honk_horn: button.cosmic_s07_honk_horn
+  inside_temp: sensor.cosmic_s07_inside_temperature
+  climate: climate.cosmic_s07_cabin_climate
+  steering_wheel_heating_control: switch.cosmic_s07_steering_wheel_heating
+  front_defrost_control: switch.cosmic_s07_front_defrost
+  driver_seat_heating_control: number.cosmic_s07_driver_seat_heating
+  remain_charge_time_hhmm: sensor.cosmic_s07_remaining_charge_time_h_mm
+  charging_power: sensor.cosmic_s07_charging_power
+  charge_limit_control: number.cosmic_s07_charge_limit
+  charge_schedule_control: switch.cosmic_s07_charging_schedule
+  any_window_open: binary_sensor.cosmic_s07_any_window
+  any_door_open: binary_sensor.cosmic_s07_any_door
+  trunk: binary_sensor.cosmic_s07_boot
+  hood: binary_sensor.cosmic_s07_hood
+  charge_con_status: binary_sensor.cosmic_s07_charge_cable
+  tire_low_pressure: binary_sensor.cosmic_s07_low_tyre_pressure
+  warning_tpms: binary_sensor.cosmic_s07_tyre_pressure_warning_light
+  warning_12v_battery: binary_sensor.cosmic_s07_12_v_battery_warning_light
+  connect_status: binary_sensor.cosmic_s07_online
+  vehicle_status: sensor.cosmic_s07_vehicle_status
+  power_status: sensor.cosmic_s07_power_status
+  location: device_tracker.cosmic_s07_location
 ```
 
 ## Controls
@@ -157,7 +164,7 @@ entities:
 | Front defrost | Optional control; toggles the defrost switch when the car exposes it |
 | Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked + power off) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
+| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked + power off) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. |
 | Alert icons | Door / boot / tyre·TPMS / 12 V / other dash warnings (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
