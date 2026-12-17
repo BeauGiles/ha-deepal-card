@@ -2846,18 +2846,14 @@
     plugged,
     remain,
     chargeStatus,
-    power,
     schedule,
     finishAt
   ) {
     if (isOn(charging)) {
-      const bits = [];
-      const kw = formatChargePower(power);
+      // Power stays on the status line under the car (Charging · 9.9 kW).
       const eta = remainEta(remain);
-      if (kw) bits.push(kw);
-      if (finishAt) bits.push(finishAt);
-      else if (eta) bits.push(`${eta} left`);
-      if (bits.length) return bits.join(" · ");
+      if (finishAt) return finishAt;
+      if (eta) return `${eta} left`;
       return "Charging";
     }
     if (plugged) {
@@ -4665,7 +4661,6 @@
         plugged,
         remain,
         chargeStatus,
-        chargePower,
         chargeSchedule,
         finishAt
       );
