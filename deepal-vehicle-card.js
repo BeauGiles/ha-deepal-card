@@ -48,7 +48,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.6";
+  const CARD_VERSION = "1.19.7";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -2888,7 +2888,7 @@
     if (isOn(charging)) {
       // Power stays on the status line under the car (Charging · 9.9 kW).
       const eta = remainEta(remain);
-      if (finishAt) return finishAt;
+      if (finishAt) return `Finish at ${finishAt}`;
       if (eta) return `${eta} left`;
       return "Charging";
     }
@@ -2940,7 +2940,7 @@
         return {
           fill,
           text: finishAt,
-          caption: "done",
+          caption: "finish",
           icon: null,
           bolt: true,
           compact: finishAt.length > 5,
