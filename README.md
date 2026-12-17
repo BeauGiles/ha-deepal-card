@@ -163,7 +163,7 @@ entities:
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
 | Bottom tiles | Card editor left/right/third dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`, `schedule`) or the same actions as controls. Max 2 when stacked; 3rd tile on wide only. Use `tiles: []` (or all **None**) for car + controls only |
 | Temperature tile | Cabin temp · On/Off/Hot; power ring shows climate running; warm pulse when ≥34°C and off |
-| Charge tile | **Charging:** finish clock time (e.g. `1:49 pm`) in the line and the ring (`done`); kW stays on the status under the car · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
+| Charge tile | **Charging:** line reads **Finish at 1:49 pm**; the ring shows that clock time with caption **finish**. kW stays on the status under the car · **Plugged:** Plugged in / Scheduled / Complete + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
 | Schedule tile | Toggle charging schedule on/off |
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
 | Garage tile | Open/close a `cover.*` door; auto-swaps in for the map when Home if `garage_entity` is set |
