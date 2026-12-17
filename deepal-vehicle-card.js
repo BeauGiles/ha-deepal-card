@@ -16,7 +16,7 @@
  *   show_range: true|false                   # estimated range under SOC (default true)
  *   show_opening_status: true|false          # open door/window lines under the car
  *   show_alerts: true|false                  # door/window/boot/tyre alert chips
- *   show_last_updated: true|false            # “Updated …” only when data is >1h old (default true)
+ *   show_last_updated: true|false            # “Updated …” when data is >1h old (3h while Asleep)
  *   tiles: [temperature, charge]             # info: temperature|charge|location|garage|schedule
  *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel|defrost|seat
  *                                            # up to 2 normally; 3rd tile shows in wide layout only
@@ -48,7 +48,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.5";
+  const CARD_VERSION = "1.19.6";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -61,6 +61,8 @@
 
   /** Only show “Updated …” when telematics are at least this old. */
   const LAST_UPDATED_STALE_MS = 60 * 60 * 1000;
+  /** While Asleep, wait longer before the stamp — Asleep already signals quiet. */
+  const LAST_UPDATED_ASLEEP_STALE_MS = 3 * 60 * 60 * 1000;
 
   /** Sections: "full" spans the whole section even when column_span > 1 (24-col grid). */
   const FULL_GRID_OPTIONS = {
@@ -180,10 +182,10 @@
       return "Lists open doors / boot / windows under the car.";
     }
     if (schema.name === "show_alerts") {
-      return "Corner chips for open doors, windows, boot, or low tyre pressure.";
+      return "Corner chips for open doors, windows, boot, tyre/TPMS, 12 V, or other dash warnings.";
     }
     if (schema.name === "show_last_updated") {
-      return "Shows “Updated … ago” under the car only when telematics are older than 1 hour.";
+      return "Shows “Updated … ago” under the car when telematics are older than 1 hour (3 hours while Asleep).";
     }
     return undefined;
   }
@@ -333,11 +335,14 @@
     return null;
   }
 
-  function formatRelativeUpdated(isoOrState) {
+  function formatRelativeUpdated(
+    isoOrState,
+    { staleMs = LAST_UPDATED_STALE_MS } = {}
+  ) {
     const ms = lastUpdatedMs(isoOrState);
     if (!Number.isFinite(ms)) return "";
     const ago = Math.max(0, Date.now() - ms);
-    if (ago < LAST_UPDATED_STALE_MS) return "";
+    if (ago < staleMs) return "";
     const min = Math.floor(ago / 60000);
     const hr = Math.floor(min / 60);
     if (hr < 48) return `Updated ${hr} h ago`;
@@ -588,9 +593,41 @@
     { key: "charge_con_status", domain: "binary_sensor", slot: "pluggedAc" },
     { key: "dc_charge_gun_connect_status", domain: "binary_sensor", slot: "pluggedDc" },
     { key: "tire_low_pressure", domain: "binary_sensor", slot: "tireWarn" },
+    { key: "warning_tpms", domain: "binary_sensor", slot: "warnTpms" },
+    { key: "warning_12v_battery", domain: "binary_sensor", slot: "warn12v" },
+    { key: "warning_brake_fluid", domain: "binary_sensor", slot: "warnBrakeFluid" },
+    { key: "warning_brake", domain: "binary_sensor", slot: "warnBrake" },
+    { key: "warning_power_limit", domain: "binary_sensor", slot: "warnPowerLimit" },
+    { key: "warning_power_system", domain: "binary_sensor", slot: "warnPowerSystem" },
+    {
+      key: "warning_traction_battery_low",
+      domain: "binary_sensor",
+      slot: "warnTractionLow",
+    },
+    {
+      key: "warning_coolant_temperature",
+      domain: "binary_sensor",
+      slot: "warnCoolant",
+    },
+    { key: "warning_airbag", domain: "binary_sensor", slot: "warnAirbag" },
+    { key: "warning_abs", domain: "binary_sensor", slot: "warnAbs" },
+    { key: "warning_eps", domain: "binary_sensor", slot: "warnEps" },
     { key: "connect_status", domain: "binary_sensor", slot: "online" },
     { key: "vehicle_status", domain: "sensor", slot: "vehicleStatus" },
     { key: "location", domain: "device_tracker", slot: "location" },
+  ];
+
+  /** Dash-light warnings rolled into one alert chip (12V / tyre are separate). */
+  const DASH_WARN_SLOTS = [
+    { slot: "warnBrakeFluid", title: "Brake fluid warning" },
+    { slot: "warnBrake", title: "Brake warning" },
+    { slot: "warnPowerLimit", title: "Power limit warning" },
+    { slot: "warnPowerSystem", title: "Power system warning" },
+    { slot: "warnTractionLow", title: "Low traction battery warning" },
+    { slot: "warnCoolant", title: "Coolant temperature warning" },
+    { slot: "warnAirbag", title: "Airbag warning" },
+    { slot: "warnAbs", title: "ABS warning" },
+    { slot: "warnEps", title: "Power steering warning" },
   ];
 
   /** Display order for the secondary openings line. */
@@ -674,6 +711,19 @@
     dc_charge_gun_connect_status: "pluggedDc",
     tire_warn: "tireWarn",
     tire_low_pressure: "tireWarn",
+    warning_tpms: "warnTpms",
+    warn_tpms: "warnTpms",
+    warning_12v_battery: "warn12v",
+    warn_12v: "warn12v",
+    warning_brake_fluid: "warnBrakeFluid",
+    warning_brake: "warnBrake",
+    warning_power_limit: "warnPowerLimit",
+    warning_power_system: "warnPowerSystem",
+    warning_traction_battery_low: "warnTractionLow",
+    warning_coolant_temperature: "warnCoolant",
+    warning_airbag: "warnAirbag",
+    warning_abs: "warnAbs",
+    warning_eps: "warnEps",
     online: "online",
     connect_status: "online",
     vehicle_status: "vehicleStatus",
@@ -1905,7 +1955,9 @@
       filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
     }
 
-    .alert-icon[data-alert="tire"] {
+    .alert-icon[data-alert="tire"],
+    .alert-icon[data-alert="12v"],
+    .alert-icon[data-alert="warn"] {
       color: #ff5a5a;
     }
 
@@ -3820,6 +3872,12 @@
               <button type="button" class="alert-icon" data-alert="tire" hidden title="Low tyre pressure">
                 <ha-icon icon="mdi:car-tire-alert"></ha-icon>
               </button>
+              <button type="button" class="alert-icon" data-alert="12v" hidden title="12 V battery warning">
+                <ha-icon icon="mdi:car-battery"></ha-icon>
+              </button>
+              <button type="button" class="alert-icon" data-alert="warn" hidden title="Vehicle warning">
+                <ha-icon icon="mdi:car-brake-alert"></ha-icon>
+              </button>
             </div>
           </div>
 
@@ -3914,6 +3972,8 @@
         alertWindow: root.querySelector('[data-alert="window"]'),
         alertBoot: root.querySelector('[data-alert="boot"]'),
         alertTire: root.querySelector('[data-alert="tire"]'),
+        alert12v: root.querySelector('[data-alert="12v"]'),
+        alertWarn: root.querySelector('[data-alert="warn"]'),
         controlsHead: root.querySelector(".controls-head"),
         ctrl_lock: root.querySelector('[data-action="lock"]'),
         ctrl_windows: root.querySelector('[data-action="windows"]'),
@@ -4208,6 +4268,17 @@
       fireEvent(this, "hass-more-info", { entityId });
     }
 
+    _firstActiveDashWarn() {
+      for (const spec of DASH_WARN_SLOTS) {
+        const entityId = this._entities[spec.slot];
+        const state = stateObj(this._hass, entityId);
+        if (isOn(state)) {
+          return { entityId, title: spec.title, slot: spec.slot };
+        }
+      }
+      return null;
+    }
+
     async _callService(domain, service, data) {
       if (!this._hass) return;
       await this._hass.callService(domain, service, data);
@@ -4483,6 +4554,8 @@
         alertWindow,
         alertBoot,
         alertTire,
+        alert12v,
+        alertWarn,
       } = this._els;
 
       if (hero) hero.onclick = () => this._cycleHeroAngle();
@@ -4501,7 +4574,19 @@
         alertBoot.onclick = () => this._moreInfo(this._entities.bootOpenState);
       }
       if (alertTire) {
-        alertTire.onclick = () => this._moreInfo(this._entities.tireWarn);
+        alertTire.onclick = () =>
+          this._moreInfo(
+            this._entities.tireWarn || this._entities.warnTpms
+          );
+      }
+      if (alert12v) {
+        alert12v.onclick = () => this._moreInfo(this._entities.warn12v);
+      }
+      if (alertWarn) {
+        alertWarn.onclick = () => {
+          const active = this._firstActiveDashWarn();
+          if (active) this._moreInfo(active.entityId);
+        };
       }
 
       if (this._els.socMetric) {
@@ -4777,16 +4862,33 @@
         alertsOn && openingWarns(anyWindow, { locked, doorLike: false });
       const showBoot =
         alertsOn && openingWarns(boot, { locked, doorLike: true });
-      const showTire = alertsOn && isOn(tireWarn);
+      const warnTpms = stateObj(this._hass, this._entities.warnTpms);
+      const warn12v = stateObj(this._hass, this._entities.warn12v);
+      const showTire = alertsOn && (isOn(tireWarn) || isOn(warnTpms));
+      const show12v = alertsOn && isOn(warn12v);
+      const dashWarn = this._firstActiveDashWarn();
+      const showDashWarn = alertsOn && !!dashWarn;
       if (this._els.alertDoor) this._els.alertDoor.hidden = !showDoor;
       if (this._els.alertWindow) this._els.alertWindow.hidden = !showWindow;
       if (this._els.alertBoot) this._els.alertBoot.hidden = !showBoot;
       if (this._els.alertTire) this._els.alertTire.hidden = !showTire;
+      if (this._els.alert12v) this._els.alert12v.hidden = !show12v;
+      if (this._els.alertWarn) {
+        this._els.alertWarn.hidden = !showDashWarn;
+        if (showDashWarn && dashWarn) {
+          this._els.alertWarn.title = dashWarn.title;
+        }
+      }
       const alertRow = this._els.root && this._els.root.querySelector(".alert-icons");
       if (alertRow) {
         alertRow.classList.toggle(
           "show",
-          showDoor || showWindow || showBoot || showTire
+          showDoor ||
+            showWindow ||
+            showBoot ||
+            showTire ||
+            show12v ||
+            showDashWarn
         );
       }
 
@@ -4797,7 +4899,12 @@
             rangeState ||
             socState ||
             lock;
-          const label = formatRelativeUpdated(updatedState);
+          const asleep = vehicleStatus.kind === "asleep";
+          const label = formatRelativeUpdated(updatedState, {
+            staleMs: asleep
+              ? LAST_UPDATED_ASLEEP_STALE_MS
+              : LAST_UPDATED_STALE_MS,
+          });
           if (label) {
             setText(this._els.lastUpdated, label);
             this._els.lastUpdated.hidden = false;

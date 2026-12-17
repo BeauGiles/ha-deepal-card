@@ -37,7 +37,7 @@ confirm_actions: true       # double-tap confirm for lock / windows / boot / cli
 show_range: true            # estimated range under SOC
 show_opening_status: true   # open doors / windows lines under the car
 show_alerts: true           # door / window / boot / tyre alert chips
-show_last_updated: true     # “Updated … ago” only when telematics are >1 hour old
+show_last_updated: true     # “Updated … ago” when telematics are >1h old (3h while Asleep)
 tiles:                 # optional bottom tiles (max 2; 3rd shows in wide only). Use [] for none
   - temperature
   - location
@@ -100,7 +100,7 @@ Paint washes adapt to theme: in **dark** mode the whole card is the studio showr
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car only when telematics are older than **1 hour**. Windows controls are visually quiet when the windows are already closed.
+`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car when telematics are older than **1 hour**, or **3 hours** while Asleep. Alert chips also cover **12 V**, tyre/TPMS, and other dash warning lights. Windows controls are visually quiet when the windows are already closed.
 
 ### Optional entity overrides
 
@@ -135,6 +135,8 @@ entities:
   hood: binary_sensor.my_car_hood
   charge_con_status: binary_sensor.my_car_charge_cable
   tire_low_pressure: binary_sensor.my_car_low_tyre_pressure
+  warning_tpms: binary_sensor.my_car_tyre_pressure_warning_light
+  warning_12v_battery: binary_sensor.my_car_12_v_battery_warning_light
   connect_status: binary_sensor.my_car_online
   vehicle_status: sensor.my_car_vehicle_status
   power_status: sensor.my_car_power_status
@@ -156,7 +158,7 @@ entities:
 | Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
 | Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked + power off) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging also pulse a soft glow behind the car. |
-| Alert icons | Door / boot / tyre (and windows after ~10 min open); door/boot alert immediately if the car is locked |
+| Alert icons | Door / boot / tyre·TPMS / 12 V / other dash warnings (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
 | Bottom tiles | Card editor left/right/third dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`, `schedule`) or the same actions as controls. Max 2 when stacked; 3rd tile on wide only. Use `tiles: []` (or all **None**) for car + controls only |
