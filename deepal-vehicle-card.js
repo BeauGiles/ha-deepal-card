@@ -5,7 +5,7 @@
  *   type: custom:deepal-vehicle-card
  *   entity: sensor.<car>_estimated_range   # any Deepal entity as anchor
  *   show_title: true|false                   # show the card title (default true)
- *   name: Olive                            # optional title text (blank = HA device name)
+ *   name: Cosmic                           # optional title text (blank = HA device name)
  *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
  *   font: system | rounded | condensed | modern
@@ -27,6 +27,7 @@
  *   paints_url: https://…/paints.json      # optional remote paint catalog (defaults to repo)
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
  *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
+ *   charge_animation: sweep | pulse | off   # behind the car while plugged/charging (default sweep)
  *   background: auto | soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
  *     auto (default) = paint studio wash when paint is set, otherwise soft
  *     soft = cool app-like gradient (always, even with paint)
@@ -128,6 +129,7 @@
       angle: "Camera angle",
       cycle_angle: "Tap car to change angle",
       background: "Background",
+      charge_animation: "Charging animation",
       image: "Custom image URL (optional)",
       map_path: "Location tap path (optional dashboard)",
       garage_entity: "Garage door (when home)",
@@ -146,7 +148,7 @@
       return "Optional. Tap the location map to open this dashboard path instead of tracker more-info.";
     }
     if (schema.name === "name") {
-      return "Optional. Leave blank to use the Home Assistant device name (e.g. Olive).";
+      return "Optional. Leave blank to use the Home Assistant device name (e.g. Cosmic).";
     }
     if (schema.name === "show_controls_title") {
       return "Heading above the control buttons.";
@@ -168,6 +170,9 @@
     }
     if (schema.name === "background") {
       return "Auto follows the paint wash. Soft is the cool app-style gradient. Paint washes adapt to light/dark theme.";
+    }
+    if (schema.name === "charge_animation") {
+      return "Sweep moves a charge wash left to right behind the car. Pulse is the older glow. Off keeps the studio wash still.";
     }
     if (schema.name === "confirm_actions") {
       return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, defrost, and seat heat.";
@@ -233,6 +238,23 @@
 
   function showLastUpdated(config) {
     return configFlag(config, "show_last_updated", true);
+  }
+
+  /** sweep (default) | pulse | off. While plugged or charging. */
+  function chargeAnimation(config) {
+    const raw = config && config.charge_animation;
+    if (raw === false) return "off";
+    const value = (raw == null ? "sweep" : String(raw)).toLowerCase().trim();
+    if (value === "pulse" || value === "glow" || value === "ambient") return "pulse";
+    if (
+      value === "off" ||
+      value === "none" ||
+      value === "false" ||
+      value === "no"
+    ) {
+      return "off";
+    }
+    return "sweep";
   }
 
   function densityMode(config) {
@@ -1742,27 +1764,97 @@
       filter: blur(18px);
     }
 
-    :host([data-charge="plugged"]) .hero-ambient {
+    :host([data-charge-animation="pulse"][data-charge="plugged"]) .hero-ambient {
       opacity: calc(0.45 + (var(--deepal-charge-progress, 0.45) * 0.4));
       animation: deepal-ambient-pulse 3.6s ease-in-out infinite;
     }
 
-    :host([data-charge="charging"]) .hero-ambient {
+    :host([data-charge-animation="pulse"][data-charge="charging"]) .hero-ambient {
       opacity: calc(0.55 + (var(--deepal-charge-progress, 0.45) * 0.45));
       animation: deepal-ambient-pulse 2.2s ease-in-out infinite;
     }
 
-    :host([data-charge="charging"]) .hero-ambient::after {
+    :host([data-charge-animation="pulse"][data-charge="charging"]) .hero-ambient::after {
       opacity: calc(0.45 + (var(--deepal-charge-progress, 0.45) * 0.5));
       animation: deepal-ambient-flow 4.8s linear infinite;
     }
 
-    :host([data-charge="plugged"]) .wrap::before {
+    :host([data-charge-animation="pulse"][data-charge="plugged"]) .wrap::before {
       animation: deepal-wash-breathe 4.5s ease-in-out infinite;
     }
 
-    :host([data-charge="charging"]) .wrap::before {
+    :host([data-charge-animation="pulse"][data-charge="charging"]) .wrap::before {
       animation: deepal-wash-breathe 2.8s ease-in-out infinite;
+    }
+
+    /* Left-to-right charge wash behind the cutout. A soft fill holds at SOC;
+       while charging, light sweeps across the unfilled side toward the right. */
+    .hero-sweep {
+      position: absolute;
+      left: -8%;
+      right: -8%;
+      top: 8%;
+      bottom: -6%;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      filter: blur(10px);
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 28%,
+        #000 72%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 28%,
+        #000 72%,
+        transparent 100%
+      );
+    }
+
+    .hero-sweep-fill {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--deepal-battery) 82%, transparent) 0%,
+        color-mix(in srgb, var(--deepal-battery) 55%, transparent)
+          calc(var(--deepal-soc, var(--deepal-charge-progress, 0.45)) * 70%),
+        transparent
+          calc(var(--deepal-soc, var(--deepal-charge-progress, 0.45)) * 100% + 8%)
+      );
+    }
+
+    .hero-sweep::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: calc(var(--deepal-soc, var(--deepal-charge-progress, 0.45)) * 100%);
+      width: calc(
+        100% - (var(--deepal-soc, var(--deepal-charge-progress, 0.45)) * 100%)
+      );
+      background: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--deepal-battery) 88%, white) 0%,
+        color-mix(in srgb, var(--deepal-battery) 36%, transparent) 34%,
+        transparent 68%
+      );
+      opacity: 0;
+      transform: translateX(-100%);
+    }
+
+    :host([data-charge-animation="sweep"][data-charge="charging"]) .hero-sweep,
+    :host([data-charge-animation="sweep"][data-charge="plugged"]) .hero-sweep {
+      opacity: 1;
+    }
+
+    :host([data-charge-animation="sweep"][data-charge="charging"]) .hero-sweep::after {
+      animation: deepal-sweep-right 3.2s ease-in-out infinite;
     }
 
     @keyframes deepal-ambient-pulse {
@@ -1804,23 +1896,48 @@
       }
     }
 
+    @keyframes deepal-sweep-right {
+      0% {
+        transform: translateX(-100%);
+        opacity: 0;
+      }
+      18% {
+        transform: translateX(-100%);
+        opacity: 0.95;
+      }
+      82% {
+        transform: translateX(0%);
+        opacity: 0.8;
+      }
+      100% {
+        transform: translateX(0%);
+        opacity: 0;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      :host([data-charge="plugged"]) .hero-ambient,
-      :host([data-charge="charging"]) .hero-ambient,
-      :host([data-charge="charging"]) .hero-ambient::after,
-      :host([data-charge="plugged"]) .wrap::before,
-      :host([data-charge="charging"]) .wrap::before {
+      :host([data-charge-animation="pulse"][data-charge="plugged"]) .hero-ambient,
+      :host([data-charge-animation="pulse"][data-charge="charging"]) .hero-ambient,
+      :host([data-charge-animation="pulse"][data-charge="charging"]) .hero-ambient::after,
+      :host([data-charge-animation="pulse"][data-charge="plugged"]) .wrap::before,
+      :host([data-charge-animation="pulse"][data-charge="charging"]) .wrap::before,
+      :host([data-charge-animation="sweep"][data-charge="charging"]) .hero-sweep::after {
         animation: none;
       }
 
-      :host([data-charge="plugged"]) .hero-ambient,
-      :host([data-charge="charging"]) .hero-ambient {
+      :host([data-charge-animation="pulse"][data-charge="plugged"]) .hero-ambient,
+      :host([data-charge-animation="pulse"][data-charge="charging"]) .hero-ambient {
         opacity: calc(0.4 + (var(--deepal-charge-progress, 0.45) * 0.45));
         transform: translate(-50%, -50%) scale(var(--deepal-ambient-size, 1));
       }
 
-      :host([data-charge="charging"]) .hero-ambient::after {
+      :host([data-charge-animation="pulse"][data-charge="charging"]) .hero-ambient::after {
         opacity: calc(0.3 + (var(--deepal-charge-progress, 0.45) * 0.35));
+      }
+
+      :host([data-charge-animation="sweep"][data-charge="charging"]) .hero-sweep::after {
+        opacity: 0.45;
+        transform: translateX(-35%);
       }
     }
 
@@ -3584,6 +3701,7 @@
       this.setAttribute("data-background", this._backgroundMode());
       this.setAttribute("data-layout", this._isWide() ? "wide" : "standard");
       this.setAttribute("data-density", densityMode(this._config));
+      this.setAttribute("data-charge-animation", chargeAnimation(this._config));
       const font = resolveFontFamily(this._config);
       this.style.setProperty("--deepal-font", font);
       this.style.setProperty("--deepal-font-metrics", font);
@@ -3849,6 +3967,9 @@
 
             <div class="hero">
               <div class="hero-ambient" aria-hidden="true"></div>
+              <div class="hero-sweep" aria-hidden="true">
+                <div class="hero-sweep-fill"></div>
+              </div>
               <img class="hero-img" alt="Vehicle" hidden />
               <div class="hero-placeholder">Vehicle image</div>
             </div>
@@ -4621,6 +4742,7 @@
       parts.push(`busy:${this._busy || ""}`);
       parts.push(`theme:${this._themeMode()}`);
       parts.push(`background:${this._backgroundMode()}`);
+      parts.push(`charge_animation:${chargeAnimation(this._config)}`);
       parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
       parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
       parts.push(`cycle_angle:${cycleAngleEnabled(this._config) ? "1" : "0"}`);
@@ -4757,11 +4879,16 @@
       const towardLimit = chargeProgressTowardLimit(soc, chargeLimit);
       if (chargeMode === "idle") {
         this.style.removeProperty("--deepal-charge-progress");
+        this.style.removeProperty("--deepal-soc");
       } else {
         this.style.setProperty(
           "--deepal-charge-progress",
           towardLimit.toFixed(3)
         );
+        const socFrac = Number.isFinite(soc)
+          ? Math.max(0, Math.min(1, soc / 100))
+          : towardLimit;
+        this.style.setProperty("--deepal-soc", socFrac.toFixed(3));
       }
 
       const title = this._cardTitle();
@@ -5380,11 +5507,11 @@
               <label style="display:block;margin-bottom:6px;">Anchor entity</label>
               <input id="entity" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.entity || ""}"
-                placeholder="sensor.my_car_estimated_range" />
+                placeholder="sensor.cosmic_s07_estimated_range" />
               <label style="display:block;margin-bottom:6px;">Title (optional)</label>
               <input id="name" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;"
                 value="${this._config.name || ""}"
-                placeholder="Defaults to device name (e.g. Olive)" />
+                placeholder="Defaults to device name (e.g. Cosmic)" />
               <label style="display:block;margin-bottom:6px;">Layout</label>
               <select id="layout" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="standard">Standard (full column, stacked)</option>
@@ -5756,6 +5883,7 @@
         angle: this._config.angle || "sidefront",
         cycle_angle: cycleAngleEnabled(this._config),
         background: this._config.background || "auto",
+        charge_animation: chargeAnimation(this._config),
         image: this._config.image || "",
         map_path:
           this._config.map_path ||
@@ -5858,6 +5986,19 @@
                     { value: "sunset", label: "Sunset Orange" },
                     { value: "cosmic", label: "Cosmic Yellow" },
                     { value: "comet", label: "Comet White" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "charge_animation",
+              selector: {
+                select: {
+                  options: [
+                    { value: "sweep", label: "Sweep (left to right)" },
+                    { value: "pulse", label: "Pulse (soft glow)" },
+                    { value: "off", label: "Off" },
                   ],
                   mode: "dropdown",
                 },
