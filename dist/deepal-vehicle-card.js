@@ -48,7 +48,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.1";
+  const CARD_VERSION = "1.19.4";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -2784,20 +2784,79 @@
     return raw;
   }
 
+  /** Remaining charge as whole minutes, from H:MM or a minute sensor. */
+  function remainMinutes(remain) {
+    if (!remain || isUnavailable(remain) || remain.state == null) return null;
+    const raw = String(remain.state).trim();
+    const hm = raw.match(/^(\d{1,3}):(\d{1,2})$/);
+    if (hm) {
+      const hours = Number(hm[1]);
+      const mins = Number(hm[2]);
+      if (!Number.isFinite(hours) || !Number.isFinite(mins)) return null;
+      if (mins > 59) return null;
+      const total = hours * 60 + mins;
+      return total > 0 ? total : null;
+    }
+    const n = Number(raw.replace(/[^\d.]/g, ""));
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const unit = String(
+      (remain.attributes && remain.attributes.unit_of_measurement) || ""
+    ).toLowerCase();
+    if (unit.startsWith("h") && !unit.includes("min")) return Math.round(n * 60);
+    return Math.round(n);
+  }
+
+  /**
+   * Clock time charging should finish, from remaining duration anchored to
+   * when that reading was reported (so it stays put between polls).
+   */
+  function formatFinishAt(remain, hass) {
+    const mins = remainMinutes(remain);
+    if (mins == null) return null;
+    let anchor = Date.now();
+    const stamp = remain && (remain.last_changed || remain.last_updated);
+    const parsed = stamp ? Date.parse(stamp) : NaN;
+    if (Number.isFinite(parsed)) anchor = parsed;
+    let when = anchor + mins * 60000;
+    if (when < Date.now() - 2 * 60000) when = Date.now() + mins * 60000;
+    const locale =
+      (hass && hass.locale && hass.locale.language) ||
+      (hass && hass.language) ||
+      undefined;
+    const timeFormat = hass && hass.locale && hass.locale.time_format;
+    let hour12;
+    if (timeFormat === "am_pm") hour12 = true;
+    else if (timeFormat === "twenty_four" || timeFormat === "24") hour12 = false;
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12,
+      }).format(new Date(when));
+    } catch (_err) {
+      return new Date(when).toLocaleTimeString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    }
+  }
+
   function deriveChargeTile(
     charging,
     plugged,
     remain,
     chargeStatus,
     power,
-    schedule
+    schedule,
+    finishAt
   ) {
     if (isOn(charging)) {
       const bits = [];
       const kw = formatChargePower(power);
       const eta = remainEta(remain);
       if (kw) bits.push(kw);
-      if (eta) bits.push(`${eta} left`);
+      if (finishAt) bits.push(finishAt);
+      else if (eta) bits.push(`${eta} left`);
       if (bits.length) return bits.join(" · ");
       return "Charging";
     }
@@ -2829,7 +2888,15 @@
     return Math.max(0, Math.min(1, soc / limit));
   }
 
-  function deriveChargeRing({ charging, plugged, soc, remain, power, limit }) {
+  function deriveChargeRing({
+    charging,
+    plugged,
+    soc,
+    remain,
+    power,
+    limit,
+    finishAt,
+  }) {
     const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
     const fill = socPct == null ? 0 : socPct;
     const limitPct = formatChargeLimit(limit);
@@ -2837,6 +2904,16 @@
     const kw = formatChargePower(power);
 
     if (isOn(charging)) {
+      if (finishAt) {
+        return {
+          fill,
+          text: finishAt,
+          caption: "done",
+          icon: null,
+          bolt: true,
+          compact: finishAt.length > 5,
+        };
+      }
       if (eta) {
         return {
           fill,
@@ -4580,13 +4657,17 @@
         locked,
       });
 
+      const finishAt = isOn(charging)
+        ? formatFinishAt(remain, this._hass)
+        : null;
       const batterySub = deriveChargeTile(
         charging,
         plugged,
         remain,
         chargeStatus,
         chargePower,
-        chargeSchedule
+        chargeSchedule,
+        finishAt
       );
       const chargeRing = deriveChargeRing({
         charging,
@@ -4595,6 +4676,7 @@
         remain,
         power: chargePower,
         limit: chargeLimit,
+        finishAt,
       });
       const dashOffset = SOC_CIRCUMFERENCE * (1 - chargeRing.fill / 100);
 
