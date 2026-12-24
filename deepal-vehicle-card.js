@@ -49,7 +49,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.7";
+  const CARD_VERSION = "1.19.8";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -481,6 +481,8 @@
   const CONFIRM_MS = 4000;
   /** Door/window/boot open this long before it becomes an alert chip. */
   const OPEN_WARN_MS = 10 * 60 * 1000;
+  /** The car stays awake for a while after it's switched off, so wait before “Asleep”. */
+  const ASLEEP_AFTER_MS = 15 * 60 * 1000;
 
   const BACKGROUNDS = [
     "auto",
@@ -2800,6 +2802,13 @@
     return /^off$/i.test(String(powerStatus.state || "").trim());
   }
 
+  /** How long until a switched-off car counts as asleep; 0 once it does. */
+  function msUntilAsleep(powerStatus) {
+    const changed = Date.parse((powerStatus && powerStatus.last_changed) || "");
+    if (!Number.isFinite(changed)) return 0;
+    return Math.max(0, changed + ASLEEP_AFTER_MS - Date.now());
+  }
+
   function formatChargingStatus(powerState) {
     const power = formatChargePower(powerState);
     return power ? `Charging · ${power}` : "Charging";
@@ -2819,7 +2828,7 @@
     // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
-    // "Asleep" uses power_status Off (HV asleep), not connect_status.
+    // "Asleep" uses power_status Off for ASLEEP_AFTER_MS, not connect_status.
     if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", kind: "unlocked", attention: true };
     }
@@ -2841,14 +2850,18 @@
     if (climateOn) {
       return { text: "Climate on", kind: "climate", attention: false };
     }
+    const asleep = isPowerOff(powerStatus) && msUntilAsleep(powerStatus) === 0;
     if (lock && !isUnavailable(lock) && lock.state === "locked") {
-      if (isPowerOff(powerStatus)) {
+      if (asleep) {
         return { text: "Asleep", kind: "asleep", attention: false };
       }
       return { text: "Locked", kind: "locked", attention: false };
     }
-    if (isPowerOff(powerStatus)) {
+    if (asleep) {
       return { text: "Asleep", kind: "asleep", attention: false };
+    }
+    if (isPowerOff(powerStatus)) {
+      return { text: "Parked", kind: "parked", attention: false };
     }
     return { text: "", kind: "", attention: false };
   }
@@ -3484,6 +3497,7 @@
         this._resizeObserver.disconnect();
         this._resizeObserver = null;
       }
+      clearTimeout(this._asleepTimer);
       clearTimeout(this._garageAgeTimer);
       clearTimeout(this._lastUpdatedTimer);
       clearTimeout(this._openWarnTimer);
@@ -4369,6 +4383,17 @@
       return null;
     }
 
+    _scheduleAsleepRefresh(powerStatus) {
+      clearTimeout(this._asleepTimer);
+      if (!isPowerOff(powerStatus)) return;
+      const remaining = msUntilAsleep(powerStatus);
+      if (!remaining) return;
+      this._asleepTimer = setTimeout(() => {
+        this._lastSignature = "";
+        this._update();
+      }, remaining + 50);
+    }
+
     _scheduleOpenWarnRefresh(states) {
       clearTimeout(this._openWarnTimer);
       let soonest = Infinity;
@@ -5046,6 +5071,7 @@
           clearTimeout(this._lastUpdatedTimer);
         }
       }
+      this._scheduleAsleepRefresh(powerStatus);
       this._scheduleOpenWarnRefresh([
         anyDoor,
         anyWindow,

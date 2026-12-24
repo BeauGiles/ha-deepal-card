@@ -164,7 +164,7 @@ entities:
 | Front defrost | Optional control; toggles the defrost switch when the car exposes it |
 | Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked + power off) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. |
+| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked, and switched off for 15 minutes) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. |
 | Alert icons | Door / boot / tyre·TPMS / 12 V / other dash warnings (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
