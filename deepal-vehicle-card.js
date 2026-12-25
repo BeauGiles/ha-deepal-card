@@ -12,7 +12,7 @@
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|defrost|seat
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
  *   show_control_labels: true|false          # short labels under each control button
- *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel/defrost/seat
+ *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel/defrost/seat/garage
  *   show_range: true|false                   # estimated range under SOC (default true)
  *   show_opening_status: true|false          # open door/window lines under the car
  *   show_alerts: true|false                  # door/window/boot/tyre alert chips
@@ -49,7 +49,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.9";
+  const CARD_VERSION = "1.19.10";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -175,7 +175,7 @@
       return "Sweep moves a charge wash left to right behind the car. Pulse is the older glow. Off keeps the studio wash still.";
     }
     if (schema.name === "confirm_actions") {
-      return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, defrost, and seat heat.";
+      return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, defrost, seat heat, and the garage door.";
     }
     if (schema.name === "tile_extra") {
       return "Shown only in wide layout on a wide card. Hidden when the card stacks on a phone.";
@@ -479,6 +479,10 @@
     "https://raw.githubusercontent.com/BeauGiles/ha-deepal-card/main/paints.json";
   /** Second tap must land within this window (same idea as ha-volvo-card). */
   const CONFIRM_MS = 4000;
+  /** Retry waits after a failed registry lookup or car picture: doubling, up to a minute. */
+  const REGISTRY_RETRY_MS = 5000;
+  const HERO_RETRY_MS = 1500;
+  const MAX_RETRY_MS = 60000;
   /** Door/window/boot open this long before it becomes an alert chip. */
   const OPEN_WARN_MS = 10 * 60 * 1000;
   /** The car stays awake for a while after it's switched off, so wait before “Asleep”. */
@@ -2227,6 +2231,7 @@
       opacity: 0.8;
     }
 
+    .garage-btn.armed,
     .ctrl-btn.armed {
       border-color: var(--deepal-accent);
       box-shadow: 0 0 0 2px rgba(78, 217, 194, 0.35);
@@ -3007,13 +3012,30 @@
     }
   }
 
+  /** SOC has reached the charge limit (both as shown, rounded). False if either is unknown. */
+  function atChargeLimit(soc, limitState) {
+    const limit = formatChargeLimit(limitState);
+    return limit != null && Number.isFinite(soc) && Math.round(soc) >= limit;
+  }
+
+  /** Plugged in with nothing left to charge: at the limit, or the car says it's complete. */
+  function isChargeDone({ charging, plugged, soc, limit, chargeStatus }) {
+    if (!plugged || isOn(charging)) return false;
+    if (atChargeLimit(soc, limit)) return true;
+    return (
+      !isUnavailable(chargeStatus) &&
+      /complete/i.test(String(chargeStatus.state || ""))
+    );
+  }
+
   function deriveChargeTile(
     charging,
     plugged,
     remain,
     chargeStatus,
     schedule,
-    finishAt
+    finishAt,
+    done
   ) {
     if (isOn(charging)) {
       // Power stays on the status line under the car (Charging · 9.9 kW).
@@ -3027,7 +3049,7 @@
         chargeStatus && !isUnavailable(chargeStatus)
           ? String(chargeStatus.state || "")
           : "";
-      if (/complete/i.test(raw)) return "Complete";
+      if (done) return "Done";
       if (isOn(schedule)) return "Scheduled";
       if (/not\s*charg/i.test(raw)) return "Plugged in";
       return raw && !/unknown/i.test(raw) ? raw : "Plugged in";
@@ -3474,7 +3496,11 @@
       this._deviceRegistryPromise = null;
       this._resolvePending = false;
       this._bootstrapPending = false;
-      this._paintsReady = false;
+      this._entitiesReady = false;
+      this._registryFailures = 0;
+      this._registryRetryTimer = null;
+      this._heroFailures = 0;
+      this._heroRetryTimer = null;
       this._domReady = false;
       this._handlersBound = false;
       this._busy = null;
@@ -3492,6 +3518,17 @@
       this._resizeObserver = null;
     }
 
+    /** Home Assistant re-attaches the same card when you return to a view. */
+    connectedCallback() {
+      if (!this._domReady) return;
+      this._observeWidth();
+      if (!this._entitiesReady) this._bootstrap();
+      if (this._heroFailures) this._loadHeroImage();
+      // Restarts the timers that disconnectedCallback stopped.
+      this._lastSignature = "";
+      this._update();
+    }
+
     disconnectedCallback() {
       if (this._resizeObserver) {
         this._resizeObserver.disconnect();
@@ -3501,6 +3538,11 @@
       clearTimeout(this._garageAgeTimer);
       clearTimeout(this._lastUpdatedTimer);
       clearTimeout(this._openWarnTimer);
+      clearTimeout(this._registryRetryTimer);
+      this._registryRetryTimer = null;
+      clearTimeout(this._heroRetryTimer);
+      this._heroRetryTimer = null;
+      this._disarm();
     }
 
     _observeWidth() {
@@ -3534,9 +3576,12 @@
       return this._isWide() && !this._narrow;
     }
 
-    static getStubConfig() {
+    static getStubConfig(hass) {
+      const ids = Object.values((hass && hass.entities) || {})
+        .filter((entry) => entry && entry.platform === "deepal")
+        .map((entry) => entry.entity_id);
       return {
-        entity: "",
+        entity: ids.find((id) => id.startsWith("sensor.")) || ids[0] || "",
         name: "",
         layout: "wide",
         density: "compact",
@@ -3561,9 +3606,6 @@
       if (!config || typeof config !== "object") {
         throw new Error("Invalid configuration");
       }
-      if (!config.entity && !(config.entities && Object.keys(config.entities).length)) {
-        throw new Error("Set entity to any Deepal entity for this car");
-      }
       this._config = {
         name: "",
         layout: "wide",
@@ -3583,9 +3625,11 @@
       this._deviceName = "";
       this._registryPromise = null;
       this._deviceRegistryPromise = null;
-      this._paintsReady = false;
+      this._entitiesReady = false;
+      this._registryFailures = 0;
+      clearTimeout(this._registryRetryTimer);
+      this._registryRetryTimer = null;
       this._lastSignature = "";
-      this._lastImgSrc = null;
       this._activeAngle = resolveAngle(this._config, this._config.angle);
       this._ensureDom();
       this._applyTheme();
@@ -3601,7 +3645,7 @@
       this._applyTheme();
       if (!this._config) return;
       this._ensureDom();
-      if (!Object.keys(this._entities).length || !this._paintsReady) {
+      if (!this._entitiesReady && !this._registryRetryTimer) {
         this._bootstrap();
         return;
       }
@@ -3611,22 +3655,47 @@
     async _bootstrap() {
       if (!this._config || !this._hass || this._bootstrapPending) return;
       this._bootstrapPending = true;
-      try {
-        await Promise.all([
-          this._resolveEntities(),
-          ensurePaintsCatalog(this._config).then((changed) => {
-            this._paintsReady = true;
-            if (changed) this._lastSignature = "";
-          }),
-        ]);
-        this._activeAngle = resolveAngle(
-          this._config,
-          this._activeAngle || this._config.angle
-        );
+      const config = this._config;
+      // Not awaited: the bundled paints are enough to draw the card, so a slow
+      // or blocked CDN must not hold it up.
+      ensurePaintsCatalog(config).then((changed) => {
+        if (!changed || this._config !== config) return;
+        this._applyTheme();
+        this._lastSignature = "";
         this._update();
+      });
+      try {
+        this._entitiesReady = await this._resolveEntities();
       } finally {
         this._bootstrapPending = false;
       }
+      if (this._config !== config) {
+        // The config changed while the lookup ran, so that result is out of date.
+        this._entitiesReady = false;
+        await this._bootstrap();
+        return;
+      }
+      if (this._entitiesReady) this._registryFailures = 0;
+      else this._scheduleRegistryRetry();
+      this._activeAngle = resolveAngle(
+        this._config,
+        this._activeAngle || this._config.angle
+      );
+      this._update();
+    }
+
+    _scheduleRegistryRetry() {
+      // Off the page there's nothing to update; connectedCallback starts again.
+      if (this._registryRetryTimer || !this.isConnected) return;
+      const wait = Math.min(
+        MAX_RETRY_MS,
+        REGISTRY_RETRY_MS * 2 ** this._registryFailures
+      );
+      this._registryFailures += 1;
+      this._registryRetryTimer = setTimeout(() => {
+        this._registryRetryTimer = null;
+        this._bootstrap();
+      }, wait);
     }
 
     get hass() {
@@ -3823,10 +3892,10 @@
       if (type === "garage") {
         body.innerHTML = `
           <div class="garage-actions">
-            <button type="button" class="garage-btn" data-garage="open" title="Open">
+            <button type="button" class="garage-btn" data-garage="open" data-confirm="garage_open" title="Open">
               <ha-icon icon="mdi:arrow-up-bold"></ha-icon>
             </button>
-            <button type="button" class="garage-btn" data-garage="close" title="Close">
+            <button type="button" class="garage-btn" data-garage="close" data-confirm="garage_close" title="Close">
               <ha-icon icon="mdi:arrow-down-bold"></ha-icon>
             </button>
           </div>`;
@@ -4150,65 +4219,63 @@
       img._deepalBound = true;
       img.decoding = "async";
       img.addEventListener("load", () => {
-        if (!this._els.heroImg) return;
-        this._els.heroImg.classList.remove("loading");
-        this._els.heroImg.hidden = false;
+        this._heroFailures = 0;
+        img.classList.remove("loading");
+        img.hidden = false;
         if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = true;
-        this._heroLoadFailed = false;
       });
       img.addEventListener("error", () => {
-        if (!this._els.heroImg) return;
-        this._els.heroImg.classList.remove("loading");
-        this._els.heroImg.hidden = true;
+        if (!this._lastImgSrc) return;
+        img.classList.remove("loading");
+        img.hidden = true;
         if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
-        // Allow a later _update to retry the same URL after a failure.
-        this._lastImgSrc = null;
-        this._heroLoadFailed = true;
-        if (!this._heroRetryTimer && this._pendingHeroSrc) {
-          this._heroRetryTimer = setTimeout(() => {
-            this._heroRetryTimer = null;
-            const retry = this._pendingHeroSrc;
-            this._pendingHeroSrc = null;
-            if (retry) this._setHeroImage(retry);
-          }, 1500);
-        }
+        const wait = Math.min(
+          MAX_RETRY_MS,
+          HERO_RETRY_MS * 2 ** this._heroFailures
+        );
+        this._heroFailures += 1;
+        clearTimeout(this._heroRetryTimer);
+        this._heroRetryTimer = null;
+        if (!this.isConnected) return;
+        this._heroRetryTimer = setTimeout(() => this._loadHeroImage(), wait);
       });
     }
 
     _setHeroImage(url) {
-      if (!this._els.heroImg) return;
-      this._pendingHeroSrc = url || null;
-      if (!url) {
-        this._els.heroImg.removeAttribute("src");
-        this._els.heroImg.classList.remove("loading");
-        this._els.heroImg.hidden = true;
-        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
-        this._lastImgSrc = null;
+      const img = this._els.heroImg;
+      const next = url || null;
+      // The same picture is already showing, loading or waiting for a retry.
+      if (!img || (next && next === this._lastImgSrc)) return;
+      clearTimeout(this._heroRetryTimer);
+      this._heroRetryTimer = null;
+      this._heroFailures = 0;
+      this._lastImgSrc = next;
+      if (next) {
+        this._loadHeroImage();
         return;
       }
-      if (url === this._lastImgSrc && !this._els.heroImg.hidden) {
-        return;
-      }
-      const alreadyCached =
-        this._els.heroImg.complete &&
-        this._els.heroImg.naturalWidth > 0 &&
-        this._els.heroImg.currentSrc === url;
-      this._lastImgSrc = url;
-      if (this._els.heroImg.src !== url) {
-        this._els.heroImg.classList.add("loading");
-        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
-        this._els.heroImg.hidden = true;
-        this._els.heroImg.src = url;
-      } else if (alreadyCached || this._els.heroImg.complete) {
-        this._els.heroImg.classList.remove("loading");
-        this._els.heroImg.hidden = false;
-        if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = true;
-      }
+      img.removeAttribute("src");
+      img.classList.remove("loading");
+      img.hidden = true;
+      if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
     }
 
+    /** Loads (or, after a failure, reloads) the current picture behind the placeholder. */
+    _loadHeroImage() {
+      const img = this._els.heroImg;
+      this._heroRetryTimer = null;
+      if (!img || !this._lastImgSrc) return;
+      img.classList.add("loading");
+      img.hidden = true;
+      if (this._els.heroPlaceholder) this._els.heroPlaceholder.hidden = false;
+      img.src = this._lastImgSrc;
+    }
+
+    /** Finds the car's entities. False if a registry lookup failed and needs another try. */
     async _resolveEntities() {
-      if (!this._hass || !this._config || this._resolvePending) return;
+      if (!this._hass || !this._config || this._resolvePending) return false;
       this._resolvePending = true;
+      let complete = true;
       try {
         /** @type {Record<string, string>} */
         const resolved = {};
@@ -4267,6 +4334,8 @@
                     (device.name_by_user || device.name || "").trim();
                 }
               } catch (deviceErr) {
+                complete = false;
+                this._deviceRegistryPromise = null;
                 // eslint-disable-next-line no-console
                 console.warn(
                   "deepal-vehicle-card: device registry lookup failed",
@@ -4275,6 +4344,8 @@
               }
             }
           } catch (err) {
+            complete = false;
+            this._registryPromise = null;
             // eslint-disable-next-line no-console
             console.warn("deepal-vehicle-card: entity registry lookup failed", err);
           }
@@ -4289,6 +4360,7 @@
       } finally {
         this._resolvePending = false;
       }
+      return complete;
     }
 
     _cardTitle() {
@@ -4318,10 +4390,9 @@
       clearTimeout(this._armTimer);
       this._armed = null;
       this._armTimer = null;
-      for (const key of CONTROL_KEYS) {
-        const btn = this._controlButton(key);
-        if (btn) btn.classList.remove("armed");
-      }
+      this.shadowRoot
+        .querySelectorAll(".armed")
+        .forEach((btn) => btn.classList.remove("armed"));
     }
 
     /** First tap arms; second tap within CONFIRM_MS returns true. */
@@ -4337,7 +4408,9 @@
         ms: CONFIRM_MS,
         confirm: true,
       });
-      const btn = this._controlButton(key);
+      const btn =
+        this._controlButton(key) ||
+        this.shadowRoot.querySelector(`[data-confirm="${key}"]`);
       if (btn) btn.classList.add("armed");
       this._armTimer = setTimeout(() => this._disarm(), CONFIRM_MS);
       return false;
@@ -4449,6 +4522,8 @@
       const entityId = resolveGarageEntity(this._config, this._entities);
       if (!entityId || this._busy) return;
       const service = direction === "close" ? "close_cover" : "open_cover";
+      const what = direction === "close" ? "Close garage" : "Open garage";
+      if (!this._confirm(`garage_${direction}`, what)) return;
       const label = direction === "close" ? "Closing garage…" : "Opening garage…";
       this._busy = entityId;
       this._update();
@@ -4466,7 +4541,9 @@
     async _toggleLock() {
       const entityId = this._entities.lock;
       const state = stateObj(this._hass, entityId);
-      if (!entityId || !state || this._busy) return;
+      if (!entityId || !state || state.state === "unavailable" || this._busy) {
+        return;
+      }
       const locked = state.state === "locked";
       const label = locked ? "Unlock" : "Lock";
       if (!this._confirm("lock", label)) return;
@@ -4855,6 +4932,9 @@
         !["off", "unavailable", "unknown"].includes(climate.state);
 
       const locked = !!(lock && lock.state === "locked");
+      const unlocked = !!(lock && lock.state === "unlocked");
+      const lockUnknown = isUnavailable(lock);
+      const lockOffline = !lock || lock.state === "unavailable";
       const chargingOn = isOn(charging);
       const vehicleStatus = deriveVehicleStatus({
         lock,
@@ -4872,13 +4952,21 @@
       const finishAt = isOn(charging)
         ? formatFinishAt(remain, this._hass)
         : null;
+      const chargeDone = isChargeDone({
+        charging,
+        plugged,
+        soc,
+        limit: chargeLimit,
+        chargeStatus,
+      });
       const batterySub = deriveChargeTile(
         charging,
         plugged,
         remain,
         chargeStatus,
         chargeSchedule,
-        finishAt
+        finishAt,
+        chargeDone
       );
       const chargeRing = deriveChargeRing({
         charging,
@@ -4899,10 +4987,17 @@
       );
       if (hero.angle) this._activeAngle = hero.angle;
       const img = hero.url;
-      const chargeMode = chargingOn ? "charging" : plugged ? "plugged" : "idle";
+      // "done" has no charge animation: there's nothing left to charge toward.
+      const chargeMode = chargingOn
+        ? "charging"
+        : chargeDone
+          ? "done"
+          : plugged
+            ? "plugged"
+            : "idle";
       this.setAttribute("data-charge", chargeMode);
       const towardLimit = chargeProgressTowardLimit(soc, chargeLimit);
-      if (chargeMode === "idle") {
+      if (chargeMode === "idle" || chargeMode === "done") {
         this.style.removeProperty("--deepal-charge-progress");
         this.style.removeProperty("--deepal-soc");
       } else {
@@ -4939,7 +5034,7 @@
         Number.isFinite(limitRaw) &&
         limitRaw > 0 &&
         // Nothing left to charge toward once the rounded SOC meets the limit.
-        !(Math.round(soc) >= Math.round(limitRaw));
+        !atChargeLimit(soc, chargeLimit);
       if (this._els.socTarget) {
         if (showTarget) {
           setText(this._els.socTargetValue, String(Math.round(limitRaw)));
@@ -4961,7 +5056,13 @@
       if (this._els.rangeMetric) {
         this._els.rangeMetric.hidden = !showRange(this._config);
       }
-      setText(this._els.vehicleStatus, vehicleStatus.text);
+      const configured =
+        !!this._config.entity ||
+        Object.keys(this._config.entities || {}).length > 0;
+      setText(
+        this._els.vehicleStatus,
+        configured ? vehicleStatus.text : "Pick your Deepal in the card editor"
+      );
       if (this._els.vehicleStatus) {
         this._els.vehicleStatus.classList.toggle(
           "attention",
@@ -5113,13 +5214,23 @@
 
       const actionState = {
         lock: {
-          disabled: !this._entities.lock,
+          disabled: !this._entities.lock || lockOffline,
           busy: this._busy === this._entities.lock,
-          on: !locked && !!lock,
-          attention: !!(lock && lock.state === "unlocked"),
-          icon: locked ? "mdi:lock" : "mdi:lock-open-variant",
-          label: locked ? "Locked" : "Unlocked",
-          action: locked ? "Unlock" : "Lock",
+          on: unlocked,
+          attention: unlocked,
+          icon: lockUnknown
+            ? "mdi:lock-question"
+            : unlocked
+              ? "mdi:lock-open-variant"
+              : "mdi:lock",
+          label: lockOffline
+            ? "Unavailable"
+            : lockUnknown
+              ? "Unknown"
+              : unlocked
+                ? "Unlocked"
+                : "Locked",
+          action: lockOffline ? "Unavailable" : locked ? "Unlock" : "Lock",
         },
         windows: {
           disabled: !(
