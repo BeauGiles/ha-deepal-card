@@ -60,7 +60,7 @@ charge_animation: sweep # sweep (left to right) | pulse (soft glow) | off
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Cosmic). Set `show_title: false` to hide it entirely.
 
-When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`), and the status under the car shows **Charging · 9.9 kW** when power is available.
+When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`; the target disappears once the limit is reached), and the status under the car shows **Charging · 9.9 kW** when power is available.
 
 In a **sections** dashboard the card fills the whole section (`grid_options.columns: full`), including double-width sections (`column_span: 2`). A plain `columns: 12` only fills half of those. `layout: wide` uses a side-by-side layout (car left, controls + tiles right) when the card is wide enough; on phones or narrow columns it automatically stacks like **standard**.
 
@@ -164,7 +164,7 @@ entities:
 | Front defrost | Optional control; toggles the defrost switch when the car exposes it |
 | Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked, and switched off for 15 minutes) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. |
+| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked, and switched off for 15 minutes) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging, until the limit is reached. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. |
 | Alert icons | Door / boot / tyre·TPMS / 12 V / other dash warnings (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
