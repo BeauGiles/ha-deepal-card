@@ -9,16 +9,16 @@
  *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
  *   font: system | rounded | condensed | modern
- *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|defrost|seat
+ *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|seat
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
  *   show_control_labels: true|false          # short labels under each control button
- *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel/defrost/seat/garage
+ *   confirm_actions: true|false              # double-tap confirm for lock/windows/boot/climate/wheel/seat/garage
  *   show_range: true|false                   # estimated range under SOC (default true)
  *   show_opening_status: true|false          # open door/window lines under the car
  *   show_alerts: true|false                  # door/window/boot/tyre alert chips
  *   show_last_updated: true|false            # “Updated …” when data is >1h old (3h while Asleep)
  *   tiles: [temperature, charge]             # info: temperature|charge|location|garage|schedule
- *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel|defrost|seat
+ *                                            # or action tiles: lock|windows|boot|lights|horn|climate|wheel|seat
  *                                            # up to 2 normally; 3rd tile shows in wide layout only
  *                                            # use [] / all None for car + controls only
  *   map_path: /dashboard-garage/0            # optional: location tile tap navigates here
@@ -28,7 +28,7 @@
  *   paint: cosmic | sunset | lunar | eclipse | comet | celestial
  *     optional S07 exterior colour — sets studio wash + transparent cutout(s)
  *   charge_animation: sweep | pulse | off   # behind the car while plugged/charging (default sweep)
- *   background: auto | soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
+ *   background: auto | plain | soft | flat | garage | nebula | celestial | eclipse | lunar | sunset | cosmic | comet
  *     auto (default) = paint studio wash when paint is set, otherwise soft
  *     soft = cool app-like gradient (always, even with paint)
  *     flat = solid colour
@@ -49,7 +49,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.10";
+  const CARD_VERSION = "1.20.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -175,7 +175,7 @@
       return "Sweep moves a charge wash left to right behind the car. Pulse is the older glow. Off keeps the studio wash still.";
     }
     if (schema.name === "confirm_actions") {
-      return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, defrost, seat heat, and the garage door.";
+      return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, seat heat, and the garage door.";
     }
     if (schema.name === "tile_extra") {
       return "Shown only in wide layout on a wide card. Hidden when the card stacks on a phone.";
@@ -332,7 +332,16 @@
   }
 
   /** Infer light/dark from HA shell CSS vars (more reliable than darkMode alone). */
-  function haShellThemeMode() {
+  function haShellThemeMode(cardFirst = false) {
+    const props = cardFirst
+      ? ["--ha-card-background", "--card-background-color"]
+      : [];
+    props.push(
+      "--primary-background-color",
+      "--ha-card-background",
+      "--card-background-color",
+      "background-color"
+    );
     const roots = [document.body, document.documentElement];
     const ha = document.querySelector("home-assistant");
     if (ha) roots.unshift(ha);
@@ -340,12 +349,7 @@
       if (!el) continue;
       try {
         const styles = getComputedStyle(el);
-        for (const prop of [
-          "--primary-background-color",
-          "--ha-card-background",
-          "--card-background-color",
-          "background-color",
-        ]) {
+        for (const prop of props) {
           const lum = cssColorLuminance(styles.getPropertyValue(prop));
           if (lum == null) continue;
           return lum >= 0.45 ? "light" : "dark";
@@ -382,7 +386,6 @@
     "horn",
     "climate",
     "wheel",
-    "defrost",
     "seat",
   ];
   const CONTROL_KEYS = ACTION_KEYS;
@@ -394,7 +397,6 @@
     { value: "horn", label: "Honk horn" },
     { value: "climate", label: "Climate on / off" },
     { value: "wheel", label: "Steering wheel heating" },
-    { value: "defrost", label: "Front defrost" },
     { value: "seat", label: "Driver seat heat" },
     { value: "", label: "None" },
   ];
@@ -421,7 +423,6 @@
     { value: "horn", label: "Honk horn" },
     { value: "climate", label: "Climate on / off" },
     { value: "wheel", label: "Steering wheel heating" },
-    { value: "defrost", label: "Front defrost" },
     { value: "seat", label: "Driver seat heat" },
   ];
   const ACTION_META = {
@@ -429,19 +430,16 @@
       title: "Doors",
       short: "Lock",
       icon: "mdi:lock",
-      iconAlt: "mdi:lock-open-variant",
     },
     windows: {
       title: "Windows",
       short: "Windows",
       icon: "mdi:window-closed-variant",
-      iconAlt: "mdi:window-open-variant",
     },
     boot: {
       title: "Boot",
       short: "Boot",
       icon: "mdi:car-back",
-      iconAlt: "mdi:car-back",
     },
     lights: { title: "Lights", short: "Flash", icon: "mdi:car-parking-lights" },
     horn: { title: "Horn", short: "Horn", icon: "mdi:bullhorn" },
@@ -449,14 +447,8 @@
       title: "Climate",
       short: "Climate",
       icon: "mdi:fan",
-      iconAlt: "mdi:fan",
     },
     wheel: { title: "Wheel heat", short: "Wheel", icon: "mdi:steering" },
-    defrost: {
-      title: "Defrost",
-      short: "Defrost",
-      icon: "mdi:car-defrost-front",
-    },
     seat: {
       title: "Seat heat",
       short: "Seat",
@@ -490,6 +482,7 @@
 
   const BACKGROUNDS = [
     "auto",
+    "plain",
     "soft",
     "flat",
     "garage",
@@ -591,11 +584,6 @@
       slot: "wheelHeat",
     },
     {
-      key: "front_defrost_control",
-      domain: "switch",
-      slot: "defrost",
-    },
-    {
       key: "driver_seat_heating_control",
       domain: "number",
       slot: "seatHeat",
@@ -617,7 +605,6 @@
     { key: "rear_right_window_open", domain: "binary_sensor", slot: "winRr" },
     { key: "trunk", domain: "binary_sensor", slot: "bootOpenState" },
     { key: "hood", domain: "binary_sensor", slot: "hood" },
-    { key: "front_trunk", domain: "binary_sensor", slot: "frontTrunk" },
     { key: "charge_con_status", domain: "binary_sensor", slot: "pluggedAc" },
     { key: "dc_charge_gun_connect_status", domain: "binary_sensor", slot: "pluggedDc" },
     { key: "tire_low_pressure", domain: "binary_sensor", slot: "tireWarn" },
@@ -666,7 +653,6 @@
     { slot: "doorRr", label: "Rear Right Door Open", kind: "door" },
     { slot: "bootOpenState", label: "Boot Open", kind: "door" },
     { slot: "hood", label: "Bonnet Open", kind: "door" },
-    { slot: "frontTrunk", label: "Front Boot Open", kind: "door" },
     { slot: "winFl", label: "Front Left Window Open", kind: "window" },
     { slot: "winFr", label: "Front Right Window Open", kind: "window" },
     { slot: "winRl", label: "Rear Left Window Open", kind: "window" },
@@ -697,9 +683,6 @@
     steering_wheel_heating_control: "wheelHeat",
     wheel_heat: "wheelHeat",
     wheel: "wheelHeat",
-    front_defrost: "defrost",
-    front_defrost_control: "defrost",
-    defrost: "defrost",
     driver_seat_heating: "seatHeat",
     driver_seat_heating_control: "seatHeat",
     seat_heat: "seatHeat",
@@ -731,7 +714,6 @@
     boot: "bootOpenState",
     trunk: "bootOpenState",
     hood: "hood",
-    front_trunk: "frontTrunk",
     plugged: "pluggedAc",
     plugged_ac: "pluggedAc",
     charge_con_status: "pluggedAc",
@@ -879,6 +861,29 @@
 
     :host([data-theme="dark"][data-background="flat"]) {
       --deepal-wrap-bg: var(--deepal-bg);
+    }
+
+    /* Plain = the theme's own card background, like the cards around it. */
+    :host([data-background="plain"]) {
+      --deepal-wrap-bg: var(
+        --ha-card-background,
+        var(--card-background-color, #ffffff)
+      );
+      --deepal-card: rgba(15, 23, 42, 0.045);
+      --deepal-hero-placeholder: rgba(15, 23, 42, 0.045);
+      --deepal-shadow: none;
+    }
+
+    :host([data-theme="dark"][data-background="plain"]) {
+      --deepal-wrap-bg: var(
+        --ha-card-background,
+        var(--card-background-color, #1c1c1c)
+      );
+      --deepal-card: rgba(255, 255, 255, 0.05);
+      --deepal-hero-placeholder: rgba(255, 255, 255, 0.05);
+      --deepal-btn-bg: rgba(255, 255, 255, 0.07);
+      --deepal-border: rgba(255, 255, 255, 0.1);
+      --deepal-shadow: none;
     }
 
     /* Dark theme + paint wash: full dark-studio chrome (app / showroom). */
@@ -1181,9 +1186,10 @@
       --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
+    /* An ha-card, so the border, corners and shadow come from the theme. */
     .wrap {
       background: var(--deepal-wrap-bg);
-      border-radius: var(--deepal-radius);
+      color: var(--deepal-text);
       padding: 18px 16px 16px;
       box-sizing: border-box;
       position: relative;
@@ -1338,7 +1344,10 @@
       opacity: 0.65;
     }
 
-    :host([data-background="flat"]) .wrap::before {
+    :host([data-background="flat"]) .wrap::before,
+    :host([data-background="plain"]) .wrap::before,
+    :host([data-background="plain"]) .wrap::after,
+    :host([data-background="plain"]) .hero-ambient::after {
       display: none;
     }
 
@@ -3170,12 +3179,6 @@
     };
   }
 
-  function deriveClimateTile(climateOn, insideTemp) {
-    if (climateOn) return "Running";
-    if (insideTemp && !isUnavailable(insideTemp)) return "Not running";
-    return "Climate";
-  }
-
   function aliasActionKey(key) {
     if (
       key === "find" ||
@@ -3195,13 +3198,6 @@
       key === "steering_wheel_heating"
     ) {
       return "wheel";
-    }
-    if (
-      key === "front_defrost" ||
-      key === "defrost_front" ||
-      key === "windscreen_defrost"
-    ) {
-      return "defrost";
     }
     if (
       key === "seat_heat" ||
@@ -3491,9 +3487,8 @@
       this._config = null;
       /** @type {Record<string, string>} */
       this._entities = {};
-      this._deviceName = "";
-      this._registryPromise = null;
-      this._deviceRegistryPromise = null;
+      this._deviceId = null;
+      this._deviceKey = "";
       this._resolvePending = false;
       this._bootstrapPending = false;
       this._entitiesReady = false;
@@ -3512,7 +3507,6 @@
       this._openWarnTimer = null;
       this._lastImgSrc = null;
       this._activeAngle = null;
-      this._lastSignature = "";
       this._els = {};
       this._narrow = null;
       this._resizeObserver = null;
@@ -3521,11 +3515,11 @@
     /** Home Assistant re-attaches the same card when you return to a view. */
     connectedCallback() {
       if (!this._domReady) return;
+      this._applyTheme();
       this._observeWidth();
       if (!this._entitiesReady) this._bootstrap();
       if (this._heroFailures) this._loadHeroImage();
       // Restarts the timers that disconnectedCallback stopped.
-      this._lastSignature = "";
       this._update();
     }
 
@@ -3568,7 +3562,6 @@
       this._narrow = narrow;
       this.toggleAttribute("data-narrow", narrow);
       // Third tile only appears in wide+not-narrow; refresh when that flips.
-      this._lastSignature = "";
       this._update();
     }
 
@@ -3622,14 +3615,12 @@
         ...config,
       };
       this._entities = {};
-      this._deviceName = "";
-      this._registryPromise = null;
-      this._deviceRegistryPromise = null;
+      this._deviceId = null;
+      this._deviceKey = "";
       this._entitiesReady = false;
       this._registryFailures = 0;
       clearTimeout(this._registryRetryTimer);
       this._registryRetryTimer = null;
-      this._lastSignature = "";
       this._activeAngle = resolveAngle(this._config, this._config.angle);
       this._ensureDom();
       this._applyTheme();
@@ -3641,15 +3632,48 @@
     }
 
     set hass(hass) {
+      const old = this._hass;
       this._hass = hass;
-      this._applyTheme();
       if (!this._config) return;
       this._ensureDom();
+      if (
+        !old ||
+        old.themes !== hass.themes ||
+        old.selectedTheme !== hass.selectedTheme
+      ) {
+        this._applyTheme();
+        // Home Assistant can set the theme's colours just after it updates hass.
+        requestAnimationFrame(() => this._applyTheme());
+      }
+      if (
+        old &&
+        old.entities !== hass.entities &&
+        this._deviceEntityKey(hass) !== this._deviceKey
+      ) {
+        this._entitiesReady = false;
+        clearTimeout(this._registryRetryTimer);
+        this._registryRetryTimer = null;
+      }
       if (!this._entitiesReady && !this._registryRetryTimer) {
         this._bootstrap();
         return;
       }
-      this._update();
+      if (this._hassChanged(old, hass)) this._update();
+    }
+
+    /** Whether anything this card shows differs. Home Assistant sets hass on every change in the house. */
+    _hassChanged(old, hass) {
+      if (
+        !old ||
+        old.locale !== hass.locale ||
+        old.language !== hass.language ||
+        old.devices !== hass.devices
+      ) {
+        return true;
+      }
+      return Object.values(this._entities).some(
+        (id) => old.states[id] !== hass.states[id]
+      );
     }
 
     async _bootstrap() {
@@ -3661,7 +3685,6 @@
       ensurePaintsCatalog(config).then((changed) => {
         if (!changed || this._config !== config) return;
         this._applyTheme();
-        this._lastSignature = "";
         this._update();
       });
       try {
@@ -3669,8 +3692,12 @@
       } finally {
         this._bootstrapPending = false;
       }
-      if (this._config !== config) {
-        // The config changed while the lookup ran, so that result is out of date.
+      if (
+        this._config !== config ||
+        (this._entitiesReady &&
+          this._deviceEntityKey(this._hass) !== this._deviceKey)
+      ) {
+        // The config or the car's entities changed while the lookup ran.
         this._entitiesReady = false;
         await this._bootstrap();
         return;
@@ -3740,11 +3767,14 @@
         .toString()
         .toLowerCase()
         .trim();
-      if (raw === "dark" || raw === "light") return raw;
+      // A plain card has the theme's card background, so its text has to suit
+      // that, whatever theme: says.
+      const plain = this._backgroundMode() === "plain";
+      if (!plain && (raw === "dark" || raw === "light")) return raw;
       // Auto: prefer the actual HA shell background (fixes light dashboards
       // where themes.darkMode can still report true, which left paint washes
       // as a black slab). Fall back to darkMode / colour-scheme.
-      const shell = haShellThemeMode();
+      const shell = haShellThemeMode(plain);
       if (shell) return shell;
       if (
         this._hass &&
@@ -4024,7 +4054,7 @@
       const root = document.createElement("div");
       root.className = "root";
       root.innerHTML = `
-        <div class="wrap">
+        <ha-card class="wrap">
           <div class="visual-pane">
             <div class="metrics">
               <div class="card-title" hidden></div>
@@ -4119,10 +4149,6 @@
                   <ha-icon icon="mdi:steering"></ha-icon>
                   <span class="ctrl-label">Wheel</span>
                 </button>
-                <button class="ctrl-btn" data-action="defrost" disabled title="Front defrost" hidden>
-                  <ha-icon icon="mdi:car-defrost-front"></ha-icon>
-                  <span class="ctrl-label">Defrost</span>
-                </button>
                 <button class="ctrl-btn" data-action="seat" disabled title="Driver seat heat" hidden>
                   <ha-icon icon="mdi:car-seat-heater"></ha-icon>
                   <span class="ctrl-label">Seat</span>
@@ -4148,7 +4174,7 @@
               </button>
             </div>
           </div>
-        </div>
+        </ha-card>
         <div class="toast"></div>
       `;
       this.shadowRoot.append(root);
@@ -4186,7 +4212,6 @@
         ctrl_horn: root.querySelector('[data-action="horn"]'),
         ctrl_climate: root.querySelector('[data-action="climate"]'),
         ctrl_wheel: root.querySelector('[data-action="wheel"]'),
-        ctrl_defrost: root.querySelector('[data-action="defrost"]'),
         ctrl_seat: root.querySelector('[data-action="seat"]'),
         tilesRow: root.querySelector(".tiles"),
         tile0: root.querySelector('[data-tile="0"]'),
@@ -4195,13 +4220,6 @@
         toast: root.querySelector(".toast"),
       };
       // Back-compat aliases used by older helper paths during this refactor.
-      this._els.lockBtn = this._els.ctrl_lock;
-      this._els.lockIcon = this._els.ctrl_lock
-        ? this._els.ctrl_lock.querySelector("ha-icon")
-        : null;
-      this._els.windowsBtn = this._els.ctrl_windows;
-      this._els.bootBtn = this._els.ctrl_boot;
-      this._els.findBtn = this._els.ctrl_lights;
       this._tileTypes = [...DEFAULT_TILES];
       this._tileEls = {};
 
@@ -4271,6 +4289,44 @@
       img.src = this._lastImgSrc;
     }
 
+    /** The ids of the car's entities, to notice when one is added, removed or renamed. */
+    _deviceEntityKey(hass) {
+      const entities = (hass && hass.entities) || {};
+      const anchor = entities[this._config.entity];
+      const deviceId = (anchor && anchor.device_id) || this._deviceId;
+      if (!deviceId) return "";
+      return Object.values(entities)
+        .filter((entry) => entry.device_id === deviceId)
+        .map((entry) => entry.entity_id)
+        .sort()
+        .join(",");
+    }
+
+    /** Registry entries (with unique ids) of the anchor's device, and only those. */
+    async _deviceEntries(anchor) {
+      const hass = this._hass;
+      const entities = hass.entities || {};
+      const getEntries = async (ids) =>
+        Object.values(
+          await hass.callWS({
+            type: "config/entity_registry/get_entries",
+            entity_ids: ids,
+          })
+        ).filter(Boolean);
+      let deviceId = entities[anchor] && entities[anchor].device_id;
+      if (!deviceId) {
+        // hass.entities leaves out disabled entities, which can still be the anchor.
+        const [entry] = await getEntries([anchor]);
+        deviceId = entry && entry.device_id;
+      }
+      this._deviceId = deviceId || null;
+      if (!deviceId) return [];
+      const ids = Object.keys(entities).filter(
+        (id) => entities[id].device_id === deviceId
+      );
+      return ids.length ? getEntries(ids) : [];
+    }
+
     /** Finds the car's entities. False if a registry lookup failed and needs another try. */
     async _resolveEntities() {
       if (!this._hass || !this._config || this._resolvePending) return false;
@@ -4296,56 +4352,23 @@
         const anchor = this._config.entity;
         if (anchor) {
           try {
-            if (!this._registryPromise) {
-              this._registryPromise = this._hass.callWS({
-                type: "config/entity_registry/list",
-              });
-            }
-            const registry = await this._registryPromise;
-            const anchorEntry = registry.find((item) => item.entity_id === anchor);
-            if (anchorEntry && anchorEntry.device_id) {
-              const siblings = registry.filter(
-                (item) => item.device_id === anchorEntry.device_id
-              );
-              for (const spec of ENTITY_SLOTS) {
-                if (resolved[spec.slot]) continue;
-                const match = siblings.find((item) => {
-                  if (!item.entity_id.startsWith(`${spec.domain}.`)) return false;
-                  const uid = item.unique_id || "";
-                  return uid === spec.key || uid.endsWith(`_${spec.key}`);
-                });
-                if (match) {
-                  resolved[spec.slot] = match.entity_id;
-                }
+            this._deviceKey = this._deviceEntityKey(this._hass);
+            const siblings = await this._deviceEntries(anchor);
+            for (const spec of ENTITY_SLOTS) {
+              if (resolved[spec.slot]) continue;
+              // Keys can end alike (connect_status, dc_charge_gun_connect_status):
+              // the shortest unique id is the exact one.
+              let match = null;
+              for (const item of siblings) {
+                if (!item.entity_id.startsWith(`${spec.domain}.`)) continue;
+                const uid = item.unique_id || "";
+                if (uid !== spec.key && !uid.endsWith(`_${spec.key}`)) continue;
+                if (!match || uid.length < match.unique_id.length) match = item;
               }
-
-              try {
-                if (!this._deviceRegistryPromise) {
-                  this._deviceRegistryPromise = this._hass.callWS({
-                    type: "config/device_registry/list",
-                  });
-                }
-                const devices = await this._deviceRegistryPromise;
-                const device = devices.find(
-                  (item) => item.id === anchorEntry.device_id
-                );
-                if (device) {
-                  this._deviceName =
-                    (device.name_by_user || device.name || "").trim();
-                }
-              } catch (deviceErr) {
-                complete = false;
-                this._deviceRegistryPromise = null;
-                // eslint-disable-next-line no-console
-                console.warn(
-                  "deepal-vehicle-card: device registry lookup failed",
-                  deviceErr
-                );
-              }
+              if (match) resolved[spec.slot] = match.entity_id;
             }
           } catch (err) {
             complete = false;
-            this._registryPromise = null;
             // eslint-disable-next-line no-console
             console.warn("deepal-vehicle-card: entity registry lookup failed", err);
           }
@@ -4356,7 +4379,6 @@
         }
 
         this._entities = resolved;
-        this._lastSignature = "";
       } finally {
         this._resolvePending = false;
       }
@@ -4370,7 +4392,9 @@
           ? this._config.name.trim()
           : "";
       if (custom) return custom;
-      return (this._deviceName || "").trim();
+      const device =
+        this._hass && this._hass.devices && this._hass.devices[this._deviceId];
+      return ((device && (device.name_by_user || device.name)) || "").trim();
     }
 
     _showToast(message, { ms = 2200, confirm = false } = {}) {
@@ -4416,13 +4440,18 @@
       return false;
     }
 
-    _scheduleLastUpdatedRefresh() {
+    /** Wakes the card when the "Updated … ago" line next changes, not before. */
+    _scheduleLastUpdatedRefresh(state, staleMs, maxWait = Infinity) {
       clearTimeout(this._lastUpdatedTimer);
-      if (!showLastUpdated(this._config)) return;
-      this._lastUpdatedTimer = setTimeout(() => {
-        this._lastSignature = "";
-        this._update();
-      }, 30000);
+      const updated = lastUpdatedMs(state);
+      if (!Number.isFinite(updated)) return;
+      const hour = 60 * 60 * 1000;
+      const ago = Date.now() - updated;
+      const wait = ago < staleMs ? staleMs - ago : hour - (ago % hour);
+      this._lastUpdatedTimer = setTimeout(
+        () => this._update(),
+        Math.min(wait, maxWait) + 50
+      );
     }
 
     _scheduleGarageAgeRefresh(state) {
@@ -4431,7 +4460,6 @@
       const raw = String(state.state || "").toLowerCase();
       if (raw !== "open" && raw !== "opening" && raw !== "closing") return;
       this._garageAgeTimer = setTimeout(() => {
-        this._lastSignature = "";
         this._update();
       }, 60000);
     }
@@ -4451,7 +4479,6 @@
       }
       if (key === "climate") return this._toggleClimate();
       if (key === "wheel") return this._toggleWheel();
-      if (key === "defrost") return this._toggleDefrost();
       if (key === "seat") return this._toggleSeatHeat();
       return null;
     }
@@ -4462,7 +4489,6 @@
       const remaining = msUntilAsleep(powerStatus);
       if (!remaining) return;
       this._asleepTimer = setTimeout(() => {
-        this._lastSignature = "";
         this._update();
       }, remaining + 50);
     }
@@ -4477,7 +4503,6 @@
       }
       if (!Number.isFinite(soonest) || soonest === Infinity) return;
       this._openWarnTimer = setTimeout(() => {
-        this._lastSignature = "";
         this._update();
       }, soonest + 50);
     }
@@ -4648,28 +4673,6 @@
       }
     }
 
-    async _toggleDefrost() {
-      const entityId = this._entities.defrost;
-      const state = stateObj(this._hass, entityId);
-      if (!entityId || !state || isUnavailable(state) || this._busy) return;
-      const on = state.state === "on";
-      const label = on ? "Turn off defrost" : "Turn on defrost";
-      if (!this._confirm("defrost", label)) return;
-      this._busy = entityId;
-      this._update();
-      try {
-        await this._callService("switch", on ? "turn_off" : "turn_on", {
-          entity_id: entityId,
-        });
-        this._showToast(on ? "Defrost off." : "Defrost on.");
-      } catch (err) {
-        this._showToast(err?.message || "Defrost command failed");
-      } finally {
-        this._busy = null;
-        this._update();
-      }
-    }
-
     async _toggleSeatHeat() {
       const entityId = this._entities.seatHeat;
       const state = stateObj(this._hass, entityId);
@@ -4722,7 +4725,6 @@
       const current = resolveAngle(this._config, this._activeAngle);
       const index = Math.max(0, angles.indexOf(current));
       this._activeAngle = angles[(index + 1) % angles.length];
-      this._lastSignature = "";
       this._update();
     }
 
@@ -4834,63 +4836,8 @@
       this._handlersBound = true;
     }
 
-    _signature() {
-      const ids = Object.values(this._entities).filter(Boolean);
-      const parts = ids.map((id) => {
-        const st = this._hass.states[id];
-        if (!st) return `${id}:missing`;
-        return `${id}:${st.state}:${st.last_updated || ""}`;
-      });
-      parts.push(`busy:${this._busy || ""}`);
-      parts.push(`theme:${this._themeMode()}`);
-      parts.push(`background:${this._backgroundMode()}`);
-      parts.push(`charge_animation:${chargeAnimation(this._config)}`);
-      parts.push(`paint:${paintKey(this._config && this._config.paint) || ""}`);
-      parts.push(`angle:${this._activeAngle || this._config.angle || ""}`);
-      parts.push(`cycle_angle:${cycleAngleEnabled(this._config) ? "1" : "0"}`);
-      parts.push(`image:${(this._config && this._config.image) || ""}`);
-      parts.push(`show_title:${showTitle(this._config) ? "1" : "0"}`);
-      parts.push(`name:${this._cardTitle()}`);
-      parts.push(`layout:${this._isWide() ? "wide" : "standard"}`);
-      parts.push(`narrow:${this._narrow ? "1" : "0"}`);
-      parts.push(`density:${densityMode(this._config)}`);
-      parts.push(`font:${resolveFontFamily(this._config)}`);
-      parts.push(`controls:${parseControls(this._config).join(",")}`);
-      parts.push(
-        `controls_title:${showControlsTitle(this._config) ? "1" : "0"}`
-      );
-      parts.push(
-        `control_labels:${showControlLabels(this._config) ? "1" : "0"}`
-      );
-      parts.push(`confirm:${confirmActions(this._config) ? "1" : "0"}`);
-      parts.push(`show_range:${showRange(this._config) ? "1" : "0"}`);
-      parts.push(
-        `show_openings:${showOpeningStatus(this._config) ? "1" : "0"}`
-      );
-      parts.push(`show_alerts:${showAlerts(this._config) ? "1" : "0"}`);
-      parts.push(
-        `show_updated:${showLastUpdated(this._config) ? "1" : "0"}`
-      );
-      parts.push(`tiles:${parseTiles(this._config).join(",")}`);
-      parts.push(
-        `map_path:${(this._config &&
-          (this._config.map_path ||
-            this._config.location_path ||
-            this._config.map_url)) ||
-          ""}`
-      );
-      parts.push(
-        `garage:${resolveGarageEntity(this._config, this._entities) || ""}`
-      );
-      return parts.join("|");
-    }
-
     _update() {
       if (!this._config || !this._hass || !this._domReady) return;
-
-      const signature = this._signature();
-      if (signature === this._lastSignature) return;
-      this._lastSignature = signature;
 
       const rangeState = stateObj(this._hass, this._entities.range);
       const socState = stateObj(this._hass, this._entities.soc);
@@ -5155,11 +5102,10 @@
             socState ||
             lock;
           const asleep = vehicleStatus.kind === "asleep";
-          const label = formatRelativeUpdated(updatedState, {
-            staleMs: asleep
-              ? LAST_UPDATED_ASLEEP_STALE_MS
-              : LAST_UPDATED_STALE_MS,
-          });
+          const staleMs = asleep
+            ? LAST_UPDATED_ASLEEP_STALE_MS
+            : LAST_UPDATED_STALE_MS;
+          const label = formatRelativeUpdated(updatedState, { staleMs });
           if (label) {
             setText(this._els.lastUpdated, label);
             this._els.lastUpdated.hidden = false;
@@ -5167,7 +5113,12 @@
             setText(this._els.lastUpdated, "");
             this._els.lastUpdated.hidden = true;
           }
-          this._scheduleLastUpdatedRefresh();
+          // An overdue finish time moves along with the clock.
+          this._scheduleLastUpdatedRefresh(
+            updatedState,
+            staleMs,
+            chargingOn ? 60000 : Infinity
+          );
         } else {
           setText(this._els.lastUpdated, "");
           this._els.lastUpdated.hidden = true;
@@ -5188,7 +5139,6 @@
         stateObj(this._hass, this._entities.winFr),
         stateObj(this._hass, this._entities.winRl),
         stateObj(this._hass, this._entities.winRr),
-        stateObj(this._hass, this._entities.frontTrunk),
       ]);
 
       if (this._els.hero) {
@@ -5204,8 +5154,6 @@
       const bootOpen = isOn(boot);
       const wheelState = stateObj(this._hass, this._entities.wheelHeat);
       const wheelOn = !!(wheelState && wheelState.state === "on");
-      const defrostState = stateObj(this._hass, this._entities.defrost);
-      const defrostOn = !!(defrostState && defrostState.state === "on");
       const seatState = stateObj(this._hass, this._entities.seatHeat);
       const seatLevel = seatState && !isUnavailable(seatState)
         ? Number(seatState.state)
@@ -5292,14 +5240,6 @@
           icon: "mdi:steering",
           label: wheelOn ? "On" : "Off",
           action: wheelOn ? "Heat off" : "Heat on",
-        },
-        defrost: {
-          disabled: !this._entities.defrost,
-          busy: this._busy === this._entities.defrost,
-          on: defrostOn,
-          icon: "mdi:car-defrost-front",
-          label: defrostOn ? "On" : "Off",
-          action: defrostOn ? "Defrost off" : "Defrost on",
         },
         seat: {
           disabled: !this._entities.seatHeat,
@@ -5633,7 +5573,9 @@
 
     set hass(hass) {
       this._hass = hass;
-      this._render();
+      // The form's fields come from the config alone, so only setConfig rebuilds them.
+      if (this._form) this._form.hass = hass;
+      else this._render();
     }
 
     _render() {
@@ -5686,7 +5628,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                 </select>
                 <label style="display:block;margin-bottom:6px;">Right tile</label>
@@ -5704,7 +5645,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                 </select>
                 <label style="display:block;margin-bottom:6px;">Third tile (wide only)</label>
@@ -5722,7 +5662,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                 </select>
               </fieldset>
@@ -5737,7 +5676,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
@@ -5750,7 +5688,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
@@ -5763,7 +5700,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
@@ -5776,7 +5712,6 @@
                   <option value="horn">Honk horn</option>
                   <option value="climate">Climate on / off</option>
                   <option value="wheel">Steering wheel heating</option>
-                  <option value="defrost">Front defrost</option>
                   <option value="seat">Driver seat heat</option>
                   <option value="">None</option>
                 </select>
@@ -5810,6 +5745,7 @@
               <label style="display:block;margin-bottom:6px;">Background</label>
               <select id="background" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:12px;">
                 <option value="auto">Auto (follow paint wash)</option>
+                <option value="plain">Plain (match other cards)</option>
                 <option value="soft">Soft gradient (app-like)</option>
                 <option value="flat">Flat</option>
                 <option value="garage">Garage / Nebula Green</option>
@@ -6111,6 +6047,10 @@
                     {
                       value: "auto",
                       label: "Auto (follow paint wash)",
+                    },
+                    {
+                      value: "plain",
+                      label: "Plain (match other cards)",
                     },
                     {
                       value: "soft",
