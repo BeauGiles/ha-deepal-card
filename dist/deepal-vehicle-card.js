@@ -49,7 +49,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.19.8";
+  const CARD_VERSION = "1.19.9";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -4937,7 +4937,9 @@
       const showTarget =
         (chargingOn || plugged) &&
         Number.isFinite(limitRaw) &&
-        limitRaw > 0;
+        limitRaw > 0 &&
+        // Nothing left to charge toward once the rounded SOC meets the limit.
+        !(Math.round(soc) >= Math.round(limitRaw));
       if (this._els.socTarget) {
         if (showTarget) {
           setText(this._els.socTargetValue, String(Math.round(limitRaw)));
