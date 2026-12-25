@@ -39,7 +39,7 @@ controls:              # optional; up to 4 of the actions below
   - lights
 show_controls_title: true   # “Vehicle control” heading above the buttons
 show_control_labels: false  # next-action labels under buttons (Unlock, ⬇️ Windows, …)
-confirm_actions: true       # double-tap confirm for lock / windows / boot / climate / wheel / defrost / seat / garage
+confirm_actions: true       # double-tap confirm for lock / windows / boot / climate / wheel / seat / garage
 show_range: true            # estimated range under SOC
 show_opening_status: true   # open doors / windows lines under the car
 show_alerts: true           # door / window / boot / tyre alert chips
@@ -98,10 +98,13 @@ Wix `/v1/fill/…` links are fine — the card strips them back to the raw trans
 | `theme: auto` | Follow Home Assistant dark mode |
 | `theme: light` / `dark` | Force chrome colours |
 | `background: auto` | Follow paint studio wash when paint is set, otherwise soft (default) |
+| `background: plain` | Your theme’s own card background, to match the cards around it. Always follows the theme, even with `theme: light` or `dark` |
 | `background: soft` | Cool app-like gradient (always — even with paint) |
 | `background: flat` | Solid fill |
 | `background: garage` / `nebula` / `celestial` / `eclipse` / `lunar` / `sunset` / `cosmic` / `comet` | Paint studio washes |
 | `cycle_angle: false` | Keep **Camera angle** fixed; disable tap-to-cycle on the car image |
+
+The card’s border, corners and shadow come from your Home Assistant theme, with every background.
 
 Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell is HA-card-like with a soft centre tint and an edge fade (similar to the Sigenergy villa card), plus a light hero stage behind the cutout.
 
@@ -130,7 +133,6 @@ entities:
   inside_temp: sensor.cosmic_s07_inside_temperature
   climate: climate.cosmic_s07_cabin_climate
   steering_wheel_heating_control: switch.cosmic_s07_steering_wheel_heating
-  front_defrost_control: switch.cosmic_s07_front_defrost
   driver_seat_heating_control: number.cosmic_s07_driver_seat_heating
   remain_charge_time_hhmm: sensor.cosmic_s07_remaining_charge_time_h_mm
   charging_power: sensor.cosmic_s07_charging_power
@@ -161,13 +163,12 @@ entities:
 | Honk horn | Tap to honk (no confirm) |
 | Climate | Tap to toggle cabin climate on / off |
 | Steering wheel heating | Tap to toggle wheel heat on / off |
-| Front defrost | Optional control; toggles the defrost switch when the car exposes it |
 | Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
 | Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked, and switched off for 15 minutes) → Locked. If Unlocked/In use/Climate wins but the cable is connected, a charge hint still shows underneath. Header shows `73% → 90%` while plugged/charging, until the limit is reached. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. It stops once charging is done. |
 | Alert icons | Door / boot / tyre·TPMS / 12 V / other dash warnings (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
-| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `defrost`, `seat` (max 4) |
+| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `seat` (max 4) |
 | Bottom tiles | Card editor left/right/third dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`, `schedule`) or the same actions as controls. Max 2 when stacked; 3rd tile on wide only. Use `tiles: []` (or all **None**) for car + controls only |
 | Temperature tile | Cabin temp · On/Off/Hot; power ring shows climate running; warm pulse when ≥34°C and off |
 | Charge tile | **Charging:** line reads **Finish at 1:49 pm**; the ring shows that clock time with caption **finish**. kW stays on the status under the car · **Plugged:** Plugged in / Scheduled / **Done** (at the charge limit, or when the car says it’s complete) + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
