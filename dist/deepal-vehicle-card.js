@@ -34,6 +34,8 @@
  *     flat = solid colour
  *     garage / paint names = S07 studio washes (full dark in dark theme;
  *       light theme = tinted shell + dark hero stage so the card isn’t a black slab)
+ *   drive_animation: side | top | off   # while In use: side-on (needs a side picture) or from above
+ *   body_color: "#9bbb2f"               # that car's colour; default follows paint
  *   angle: sidefront | side | sideback     # which cutout when paint/images has multiple
  *   cycle_angle: true|false                # tap car to cycle angles (default true)
  *   image: https://... or /local/...png    # single cutout (overrides paint + entity image)
@@ -49,7 +51,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.20.0";
+  const CARD_VERSION = "1.21.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -1236,7 +1238,7 @@
       margin-right: -12px;
     }
 
-    :host([data-layout="wide"]) .hero img {
+    :host([data-layout="wide"]) .hero > img {
       width: 124%;
       max-height: 300px;
     }
@@ -1277,7 +1279,7 @@
       margin-right: 0;
     }
 
-    :host([data-layout="wide"][data-narrow]) .hero img {
+    :host([data-layout="wide"][data-narrow]) .hero > img {
       width: 118%;
       max-height: 280px;
     }
@@ -1956,7 +1958,7 @@
       }
     }
 
-    .hero img {
+    .hero > img {
       position: relative;
       z-index: 1;
       width: 118%;
@@ -1971,13 +1973,177 @@
       transition: opacity 0.18s ease;
     }
 
-    .hero img.loading {
+    .hero > img.loading {
       opacity: 0;
     }
 
-    .hero img[hidden],
+    .hero > img[hidden],
     .hero-placeholder[hidden] {
       display: none !important;
+    }
+
+    /* In use: the car drives up a road, nose first, the lane markings sliding down past it. The picture
+       stays in place, unseen, so the card keeps its height. */
+    .hero.driving > img,
+    .hero.driving .hero-placeholder,
+    .hero.driving::before {
+      visibility: hidden;
+    }
+    .metrics {
+      position: relative;
+      z-index: 2;
+    }
+    .road {
+      --car-x: 72%;
+      --lane-w: 36%;
+      position: absolute;
+      z-index: 1;
+      top: -96px;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(0, 0, 0, 0.2);
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent),
+        linear-gradient(to right, transparent 8%, #000 48%);
+      -webkit-mask-composite: source-in;
+      mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent),
+        linear-gradient(to right, transparent 8%, #000 48%);
+      mask-composite: intersect;
+      pointer-events: none;
+    }
+    .road[hidden] {
+      display: none;
+    }
+    /* Side by side, the header isn't above the picture, so the car takes the middle. */
+    :host([data-layout="wide"]:not([data-narrow])) .road {
+      --car-x: 50%;
+      --lane-w: 44%;
+      top: 0;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent);
+      mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent);
+    }
+    .lane {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      margin-left: -1.5px;
+      left: calc(var(--car-x) + var(--at) * var(--lane-w));
+      background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.45) 0 34px, transparent 34px 80px);
+      background-size: 3px 80px;
+      animation: deepal-lane-slide 0.9s linear infinite;
+    }
+    .lane.outer {
+      top: 36%;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 25%);
+      mask-image: linear-gradient(to bottom, transparent, #000 25%);
+    }
+    :host([data-theme="light"]) .road {
+      background: rgba(0, 0, 0, 0.07);
+    }
+    :host([data-theme="light"]) .lane {
+      background-image: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.25) 0 34px, transparent 34px 80px);
+    }
+    .road-car {
+      position: absolute;
+      left: var(--car-x);
+      top: 12%;
+      height: 76%;
+      aspect-ratio: 120 / 252;
+      transform: translateX(-50%);
+    }
+    .road-car svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+    }
+    .road-car .top-body {
+      fill: var(--top-body);
+    }
+    @keyframes deepal-lane-slide {
+      from {
+        background-position: 0 0;
+      }
+      to {
+        background-position: 0 80px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .lane {
+        animation: none;
+      }
+    }
+
+    /* Side-on: the car holds still, facing left, while the road slides back under it. */
+    .side-drive {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .side-drive[hidden] {
+      display: none;
+    }
+    .side-car {
+      position: relative;
+      flex: none;
+      width: 112%;
+    }
+    .side-car > img {
+      display: block;
+      width: 100%;
+      filter: var(--deepal-hero-shadow);
+    }
+    .side-car .wheel {
+      position: absolute;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      overflow: hidden;
+      animation: deepal-wheel 0.8s linear infinite;
+    }
+    .side-car .wheel img {
+      position: absolute;
+      max-width: none;
+    }
+    /* Just under the tyres of the side cutout. */
+    .side-road {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 81%;
+      height: 3px;
+      background: repeating-linear-gradient(to right, rgba(255, 255, 255, 0.45) 0 34px, transparent 34px 80px);
+      /* One tile is exactly one dash and gap, so the loop has no seam. */
+      background-size: 80px 100%;
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent);
+      mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent);
+      animation: deepal-road-back 0.45s linear infinite;
+    }
+    :host([data-theme="light"]) .side-road {
+      background-image: repeating-linear-gradient(to right, rgba(0, 0, 0, 0.25) 0 34px, transparent 34px 80px);
+    }
+    @keyframes deepal-wheel {
+      to {
+        transform: rotate(-360deg);
+      }
+    }
+    @keyframes deepal-road-back {
+      from {
+        background-position: 0 0;
+      }
+      to {
+        background-position: 80px 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .side-car .wheel,
+      .side-road {
+        animation: none;
+      }
     }
 
     .hero-placeholder {
@@ -2304,7 +2470,7 @@
       font-size: 40px;
     }
 
-    :host([data-density="compact"]) .hero img {
+    :host([data-density="compact"]) .hero > img {
       max-height: 220px;
     }
 
@@ -2318,7 +2484,7 @@
       min-height: 0;
     }
 
-    :host([data-density="compact"][data-layout="wide"]) .hero img {
+    :host([data-density="compact"][data-layout="wide"]) .hero > img {
       max-height: 240px;
     }
 
@@ -2810,6 +2976,60 @@
     if (!vehicleStatus || isUnavailable(vehicleStatus)) return false;
     return /^in\s*use$/i.test(String(vehicleStatus.state || "").trim());
   }
+
+  /** side (default) | top | off. While the car's status is "In use". */
+  function driveAnimation(config) {
+    const raw = config && config.drive_animation;
+    if (raw === false) return "off";
+    const value = String(raw == null ? "side" : raw).toLowerCase().trim();
+    if (["off", "none", "false", "no"].includes(value)) return "off";
+    return value === "top" || value === "road" ? "top" : "side";
+  }
+
+  /** Wheel rims in the side cutouts we know, as shares of the picture, so they can turn. */
+  const SIDE_WHEELS = {
+    "94846b_b4fb9cf0fdc242a5897125d4008f341d~mv2.png": {
+      ratio: 2200 / 1200,
+      radius: 0.0508,
+      centres: [[0.2410, 0.6672], [0.7420, 0.6695]],
+    },
+  };
+
+  /** Body colour of the car seen from above: `body_color`, else the paint's, else silver. */
+  function bodyColor(config) {
+    const own = String((config && config.body_color) || "").trim();
+    if (own && /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%\/]+\))$/i.test(own)) return own;
+    return TOP_COLORS[paintKey(config && config.paint)] || "#aab1ba";
+  }
+
+  const TOP_COLORS = {
+    cosmic: "#9bbb2f",
+    sunset: "#d8662b",
+    lunar: "#7f868e",
+    eclipse: "#2a2d32",
+    comet: "#e8e9ea",
+    celestial: "#3d6fb0",
+  };
+
+  /** An S07 seen from above, nose up. */
+  const TOP_CAR_SVG = `
+    <svg viewBox="0 0 120 252" xmlns="http://www.w3.org/2000/svg">
+      <g fill="#15171a">
+        <rect x="11" y="40" width="10" height="42" rx="5"/><rect x="99" y="40" width="10" height="42" rx="5"/>
+        <rect x="11" y="182" width="10" height="42" rx="5"/><rect x="99" y="182" width="10" height="42" rx="5"/>
+      </g>
+      <path class="top-body" d="M60 5C78 5 91 9 98 18C105 28 108 44 108 60C108 74 104 86 104 100C104 130 103 150 105 170C109 188 109 208 105 224C102 240 92 247 60 247C28 247 18 240 15 224C11 208 11 188 15 170C17 150 16 130 16 100C16 86 12 74 12 60C12 44 15 28 22 18C29 9 42 5 60 5Z"/>
+      <path class="top-body" d="M18 82L3 93Q1 98 6 98L18 95ZM102 82L117 93Q119 98 114 98L102 95Z"/>
+      <path fill="none" stroke="rgba(0,0,0,0.2)" stroke-width="1" d="M36 14Q29 40 27 70M84 14Q91 40 93 70"/>
+      <path fill="#0d0f12" d="M24 72Q60 57 96 72C101 100 101 130 98 160L98 208Q99 224 92 234Q60 240 28 234Q21 224 22 208L22 160C19 130 19 100 24 72Z"/>
+      <path fill="#252b33" d="M27 74Q60 61 93 74L89 100Q60 94 31 100Z"/>
+      <path fill="none" stroke="#3a414b" stroke-width="1.2" d="M31 101Q60 96 89 101"/>
+      <path fill="#3b4048" d="M27 196Q60 199 93 196L93 216Q60 219 27 216Z"/>
+      <path fill="none" stroke="#0d0f12" stroke-width="1.8" d="M54 199L53 214M60 200L60 215M66 199L67 214"/>
+      <path class="top-body" d="M22 96L27 104L27 190L22 206ZM98 96L93 104L93 190L98 206Z"/>
+      <path fill="#1b1f25" d="M18 17L31 9L33 11L22 22ZM102 17L89 9L87 11L98 22Z"/>
+      <path fill="#e2322d" d="M20 237Q60 246 100 237L99 241Q60 251 21 241Z"/>
+    </svg>`;
 
   function isPowerOff(powerStatus) {
     if (!powerStatus || isUnavailable(powerStatus)) return false;
@@ -4084,6 +4304,16 @@
                 <div class="hero-sweep-fill"></div>
               </div>
               <img class="hero-img" alt="Vehicle" hidden />
+              <div class="road" aria-hidden="true" hidden>
+                <span class="lane outer" style="--at: -1.5"></span>
+                <span class="lane" style="--at: -0.5"></span>
+                <span class="lane" style="--at: 0.5"></span>
+                <div class="road-car">${TOP_CAR_SVG}</div>
+              </div>
+              <div class="side-drive" aria-hidden="true" hidden>
+                <div class="side-road"></div>
+                <div class="side-car"><img alt="" /></div>
+              </div>
               <div class="hero-placeholder">Vehicle image</div>
             </div>
             <div class="status-stack">
@@ -4192,6 +4422,8 @@
         hero: root.querySelector(".hero"),
         heroAmbient: root.querySelector(".hero-ambient"),
         heroImg: root.querySelector(".hero-img"),
+        road: root.querySelector(".road"),
+        sideDrive: root.querySelector(".side-drive"),
         heroPlaceholder: root.querySelector(".hero-placeholder"),
         vehicleStatus: root.querySelector(".vehicle-status"),
         chargeHint: root.querySelector(".charge-hint"),
@@ -4257,6 +4489,38 @@
         if (!this.isConnected) return;
         this._heroRetryTimer = setTimeout(() => this._loadHeroImage(), wait);
       });
+    }
+
+    /** Shows the side picture driving along, its wheels turning where we know where they are. */
+    _setSideDrive(url) {
+      const box = this._els.sideDrive;
+      if (!box) return;
+      box.hidden = !url;
+      if (!url || box.dataset.url === url) return;
+      box.dataset.url = url;
+      const car = box.querySelector(".side-car");
+      const img = car.querySelector("img");
+      img.src = url;
+      car.querySelectorAll(".wheel").forEach((wheel) => wheel.remove());
+      const spec = SIDE_WHEELS[url.split("/").pop()];
+      if (!spec) return;
+      for (const [x, y] of spec.centres) {
+        const size = spec.radius * 2;
+        const wheel = document.createElement("span");
+        wheel.className = "wheel";
+        wheel.style.width = `${size * 100}%`;
+        wheel.style.left = `${(x - spec.radius) * 100}%`;
+        wheel.style.top = `${(y - spec.radius * spec.ratio) * 100}%`;
+        // The same picture again, shifted so only this rim shows through the circle.
+        const copy = document.createElement("img");
+        copy.alt = "";
+        copy.src = url;
+        copy.style.width = `${100 / size}%`;
+        copy.style.left = `${(-(x - spec.radius) / size) * 100}%`;
+        copy.style.top = `${(-(y - spec.radius * spec.ratio) / (size * spec.ratio)) * 100}%`;
+        wheel.append(copy);
+        car.append(wheel);
+      }
     }
 
     _setHeroImage(url) {
@@ -4895,6 +5159,23 @@
       const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
         locked,
       });
+      // A car on a cable isn't being driven, whatever its status says.
+      const driving =
+        driveAnimation(this._config) !== "off" &&
+        isInUse(vehicleUse) &&
+        !plugged &&
+        !chargingOn;
+      // Side-on needs a side picture; without one the car is drawn from above.
+      const sideUrl =
+        driving && driveAnimation(this._config) === "side"
+          ? mergedPaintImages(this._config).side || ""
+          : "";
+      if (this._els.road) {
+        this._els.road.hidden = !driving || !!sideUrl;
+        this._els.hero.classList.toggle("driving", driving);
+        this._els.road.style.setProperty("--top-body", bodyColor(this._config));
+      }
+      this._setSideDrive(sideUrl);
 
       const finishAt = isOn(charging)
         ? formatFinishAt(remain, this._hass)
