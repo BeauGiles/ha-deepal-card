@@ -113,7 +113,7 @@ Paint washes adapt to theme: in **dark** mode the whole card is the studio showr
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); climate / cabin tiles hide their heading. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car when telematics are older than **1 hour**, or **3 hours** while Asleep. Alert chips also cover **12 V**, tyre/TPMS, and other dash warning lights. Windows controls are visually quiet when the windows are already closed.
+`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); the climate / cabin tile is headed by the cabin temperature, with the climate state under it. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car when telematics are older than **1 hour**, or **3 hours** while Asleep. Alert chips also cover **12 V**, tyre/TPMS, and other dash warning lights. Windows controls are visually quiet when the windows are already closed.
 
 ### Optional entity overrides
 
@@ -173,7 +173,7 @@ entities:
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
 | Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `seat` (max 4) |
 | Bottom tiles | Card editor left/right/third dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`, `schedule`) or the same actions as controls. Max 2 when stacked; 3rd tile on wide only. Use `tiles: []` (or all **None**) for car + controls only |
-| Temperature tile | Cabin temp · On/Off/Hot; power ring shows climate running; warm pulse when ≥34°C and off |
+| Temperature tile | Cabin temp, with Climate on / off / Hot under it; power ring shows climate running; warm pulse when ≥34°C and off |
 | Charge tile | **Charging:** line reads **Finish at 1:49 pm**; the ring shows that clock time with caption **finish**. kW stays on the status under the car · **Plugged:** Plugged in / Scheduled / **Done** (at the charge limit, or when the car says it’s complete) + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
 | Schedule tile | Toggle charging schedule on/off |
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
