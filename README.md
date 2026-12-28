@@ -109,11 +109,11 @@ Wix `/v1/fill/…` links are fine — the card strips them back to the raw trans
 
 The card’s border, corners and shadow come from your Home Assistant theme, with every background.
 
-Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell is HA-card-like with a soft centre tint and an edge fade (similar to the Sigenergy villa card), plus a light hero stage behind the cutout.
+Paint washes adapt to theme: in **dark** mode the whole card is the studio showroom; in **light** mode the shell is HA-card-like with a soft centre tint, plus a light hero stage behind the cutout.
 
 With `theme: auto` (recommended), the card reads the Home Assistant shell background so a light dashboard gets the light wash even if `themes.darkMode` is wrong. Use `theme: dark` only when you want a forced dark card on a light dashboard.
 
-`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); the climate / cabin tile is headed by the cabin temperature, with the climate state under it. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. Light and dark themes both use a soft edge fade. `show_last_updated` (default on) prints “Updated … ago” under the car when telematics are older than **1 hour**, or **3 hours** while Asleep. Alert chips also cover **12 V**, tyre/TPMS, and other dash warning lights. Windows controls are visually quiet when the windows are already closed.
+`layout: wide` and `density: compact` are the defaults (stacks on phones; comfortable is available if you want more padding). A configured **location** tile swaps while useful: plugged/charging → **charge**, or at Home with `garage_entity` → **garage**. The location tile is otherwise map-first (zone badge only); the climate / cabin tile is headed by the cabin temperature, with the climate state under it. Wide cards can show a **third tile**; stacked/phone layouts keep two. Cabin ≥34°C with climate off warms the temperature tile. Locked + power off shows **Asleep**. `show_last_updated` (default on) prints “Updated … ago” under the car when telematics are older than **1 hour**, or **3 hours** while Asleep. Alert chips also cover **12 V**, tyre/TPMS, and other dash warning lights. Windows controls are visually quiet when the windows are already closed.
 
 ### Optional entity overrides
 

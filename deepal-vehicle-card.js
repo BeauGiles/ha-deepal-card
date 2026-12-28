@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.3";
+  const CARD_VERSION = "1.24.4";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -817,7 +817,6 @@
       --deepal-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.12));
       --deepal-hero-stage: transparent;
-      --deepal-edge-fade: rgba(245, 246, 248, 0.9);
       --deepal-wrap-bg: linear-gradient(
         165deg,
         var(--deepal-bg-top) 0%,
@@ -857,7 +856,6 @@
       --deepal-toast-bg: rgba(0, 0, 0, 0.82);
       --deepal-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
       --deepal-hero-shadow: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
-      --deepal-edge-fade: rgba(11, 13, 17, 0.88);
       --deepal-wrap-bg: linear-gradient(
         165deg,
         var(--deepal-bg-top) 0%,
@@ -958,7 +956,6 @@
       --deepal-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
       --deepal-hero-shadow: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.4));
       --deepal-hero-stage: transparent;
-      --deepal-edge-fade: rgba(10, 12, 14, 0.9);
     }
 
     /* Dark theme only — full studio washes (never apply these on a light shell). */
@@ -1063,7 +1060,7 @@
 
     /*
      * Light theme + paint wash: HA-card-like shell (Sigenergy villa style) with
-     * a soft centre tint + edge fade. Chrome stays light; hero stage is subtle.
+     * a soft centre tint. Chrome stays light; hero stage is subtle.
      */
     :host([data-theme="light"][data-background="garage"]),
     :host([data-theme="light"][data-background="nebula"]),
@@ -1089,7 +1086,6 @@
       --deepal-shadow: 0 1px 2px rgba(15, 23, 42, 0.04),
         0 8px 28px rgba(15, 23, 42, 0.06);
       --deepal-hero-shadow: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.18));
-      --deepal-edge-fade: rgba(245, 246, 248, 0.94);
     }
 
     :host([data-theme="light"][data-background="garage"]),
@@ -1110,7 +1106,6 @@
         rgba(60, 78, 58, 0.08) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
     :host([data-theme="light"][data-background="celestial"]) {
@@ -1130,7 +1125,6 @@
         rgba(40, 70, 120, 0.07) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(242, 245, 249, 0.95);
     }
 
     :host([data-theme="light"][data-background="eclipse"]) {
@@ -1150,7 +1144,6 @@
         rgba(40, 44, 50, 0.07) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(243, 244, 246, 0.95);
     }
 
     :host([data-theme="light"][data-background="lunar"]) {
@@ -1170,7 +1163,6 @@
         rgba(55, 65, 75, 0.06) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
     :host([data-theme="light"][data-background="sunset"]) {
@@ -1190,7 +1182,6 @@
         rgba(120, 60, 40, 0.06) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(247, 243, 240, 0.95);
     }
 
     :host([data-theme="light"][data-background="cosmic"]) {
@@ -1210,7 +1201,6 @@
         rgba(90, 100, 35, 0.07) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(245, 246, 248, 0.96);
     }
 
     :host([data-theme="light"][data-background="comet"]) {
@@ -1230,7 +1220,6 @@
         rgba(55, 65, 80, 0.06) 48%,
         transparent 74%
       );
-      --deepal-edge-fade: rgba(243, 245, 247, 0.95);
     }
 
     /* An ha-card, so the border, corners and shadow come from the theme. */
@@ -1363,37 +1352,8 @@
       opacity: 1;
     }
 
-    /* Soft edge wash toward the dashboard (light + dark). */
-    .wrap::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      z-index: 0;
-      background:
-        radial-gradient(
-          85% 70% at 50% 42%,
-          transparent 30%,
-          var(--deepal-edge-fade, rgba(245, 246, 248, 0.72)) 78%,
-          var(--deepal-edge-fade, rgba(245, 246, 248, 0.95)) 100%
-        );
-      opacity: 1;
-    }
-
-    :host([data-theme="light"][data-background="soft"]) .wrap::after,
-    :host([data-theme="light"][data-background="flat"]) .wrap::after {
-      opacity: 0.55;
-    }
-
-    :host([data-theme="dark"][data-background="soft"]) .wrap::after,
-    :host([data-theme="dark"][data-background="flat"]) .wrap::after {
-      opacity: 0.65;
-    }
-
     :host([data-background="flat"]) .wrap::before,
     :host([data-background="plain"]) .wrap::before,
-    :host([data-background="plain"]) .wrap::after,
     :host([data-background="plain"]) .hero-ambient::after {
       display: none;
     }
