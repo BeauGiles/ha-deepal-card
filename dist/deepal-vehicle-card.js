@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.0";
+  const CARD_VERSION = "1.24.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -821,6 +821,11 @@
       --deepal-font-metrics: var(--deepal-font);
       font-family: var(--deepal-font);
       color: var(--deepal-text);
+    }
+
+    /* Buttons don't take the card's font unless told to. */
+    button {
+      font-family: inherit;
     }
 
     :host([data-theme="dark"]) {
