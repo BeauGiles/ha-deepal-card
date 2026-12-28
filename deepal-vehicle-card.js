@@ -8,7 +8,8 @@
  *   name: Cosmic                           # optional title text (blank = HA device name)
  *   layout: standard | wide                # default wide = side-by-side; stacks when narrow
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
- *   font: system | rounded | condensed | modern
+ *   font: system | rounded | condensed | modern | changan
+ *     changan needs your own font files in /config/www/fonts/changan/ (see README)
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|seat
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
  *   show_control_labels: true|false          # short labels under each control button
@@ -52,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.23.0";
+  const CARD_VERSION = "1.24.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -470,7 +471,34 @@
     condensed:
       '"Avenir Next Condensed", "Helvetica Neue Condensed", "Arial Narrow", sans-serif',
     modern: '"SF Pro Display", Inter, "Segoe UI", Roboto, Helvetica, sans-serif',
+    changan:
+      '"DeepalChanganUni", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   };
+  /** The card ships no Changan font files: users copy their own to this folder. */
+  const CHANGAN_FONT_PATH = "/local/fonts/changan/";
+  const CHANGAN_FONT_FILES = [
+    ["CHANGANUNITYPE-LIGHT.TTF", "100 300"],
+    ["CHANGANUNITYPE-REGULAR.TTF", "400 500"],
+    ["CHANGANUNITYPE-BOLD.TTF", "600 900"],
+  ];
+  let changanFontRequested = false;
+
+  /** Register once per page; a missing file leaves the system font in place. */
+  function loadChanganFont() {
+    if (changanFontRequested || typeof FontFace !== "function") return;
+    changanFontRequested = true;
+    for (const [file, weight] of CHANGAN_FONT_FILES) {
+      const url = CHANGAN_FONT_PATH + file;
+      const face = new FontFace("DeepalChanganUni", `url("${url}")`, {
+        weight,
+        display: "swap",
+      });
+      document.fonts.add(face);
+      face.load().catch(() => {
+        console.warn(`${CARD_TYPE}: font: changan could not load ${url}`);
+      });
+    }
+  }
   /** Remote paint catalog — edit paints.json on main to refresh cutouts without a card bump. */
   const DEFAULT_PAINTS_URL =
     "https://cdn.jsdelivr.net/gh/BeauGiles/ha-deepal-card@main/paints.json";
@@ -4051,6 +4079,7 @@
       this.setAttribute("data-density", densityMode(this._config));
       this.setAttribute("data-charge-animation", chargeAnimation(this._config));
       const font = resolveFontFamily(this._config);
+      if (font === FONT_PRESETS.changan) loadChanganFont();
       this.style.setProperty("--deepal-font", font);
       this.style.setProperty("--deepal-font-metrics", font);
     }
@@ -5917,6 +5946,7 @@
                 <option value="modern">Modern</option>
                 <option value="rounded">Rounded</option>
                 <option value="condensed">Condensed</option>
+                <option value="changan">Changan Uni (your own files)</option>
               </select>
               <fieldset style="border:1px solid rgba(127,127,127,0.35);border-radius:8px;padding:10px 12px;margin:0 0 14px;">
                 <legend style="padding:0 4px;">Bottom tiles</legend>
@@ -6458,6 +6488,7 @@
                     { value: "modern", label: "Modern" },
                     { value: "rounded", label: "Rounded" },
                     { value: "condensed", label: "Condensed" },
+                    { value: "changan", label: "Changan Uni (your own files)" },
                   ],
                   mode: "dropdown",
                 },

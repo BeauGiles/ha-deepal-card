@@ -31,7 +31,7 @@ show_title: true       # false hides the title completely
 name: Cosmic           # optional title text; blank uses the HA device name
 layout: wide           # optional; side-by-side on wide cards, stacks on phones / narrow columns
 density: compact       # compact | comfortable (tighter padding / shorter card)
-font: modern           # system | rounded | condensed | modern (or font_family: "…")
+font: modern           # system | rounded | condensed | modern | changan (or font_family: "…")
 controls:              # optional; up to 4 of the actions below
   - lock
   - windows
@@ -179,9 +179,21 @@ entities:
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
 | Garage tile | Open/close a `cover.*` door (tap twice to confirm); auto-swaps in for the map when Home if `garage_entity` is set |
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
-| Font | `font: system\|rounded\|condensed\|modern` or `font_family:` for a custom stack |
+| Font | `font: system\|rounded\|condensed\|modern\|changan` or `font_family:` for a custom stack. `changan` needs [your own font files](#changan-uni-font) |
 
 The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, and **Bottom tiles**.
+
+## Changan Uni font
+
+`font: changan` (**Changan Uni** in the visual editor) uses Changan's typeface. The font is **not included** with this card; supply your own copy that you are licensed to use.
+
+Put these three files in `config/www/fonts/changan/` (names are case-sensitive):
+
+- `CHANGANUNITYPE-LIGHT.TTF`
+- `CHANGANUNITYPE-REGULAR.TTF`
+- `CHANGANUNITYPE-BOLD.TTF`
+
+No dashboard resource or CSS is needed. Reload the page after adding them. If you have only just created `config/www/`, restart Home Assistant first. Without the files the card uses the system font.
 
 ## Manual install
 
