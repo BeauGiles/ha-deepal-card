@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.2";
+  const CARD_VERSION = "1.24.3";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -4268,7 +4268,9 @@
           "tile-cabin",
           type === "temperature" || type === "climate"
         );
-        if (type !== "temperature") tileEl.classList.remove("tile-hot");
+        if (type !== "temperature" && type !== "climate") {
+          tileEl.classList.remove("tile-hot");
+        }
         this._ensureTileBody(tileEl, type);
       });
     }
@@ -5729,16 +5731,17 @@
             icon: meta.icon,
             on: false,
           };
-          if (type === "climate") {
-            if (title) {
-              setText(title, "");
-              title.hidden = true;
-            }
-          } else if (title) {
+          // The climate tile reads the same as the temperature tile.
+          const cabin = type === "climate";
+          if (title) {
             title.hidden = false;
-            setText(title, meta.title);
+            setText(title, cabin ? formatTemp(insideTemp) : meta.title);
           }
-          setText(sub, st.label || "—");
+          setText(
+            sub,
+            cabin ? formatClimateTileSub(insideTemp, climateOn) : st.label || "—"
+          );
+          if (cabin) tileEl.classList.toggle("tile-hot", isHotCabin(insideTemp, climateOn));
           if (!bodyEls) return;
           if (bodyEls.icon && st.icon) setIcon(bodyEls.icon, st.icon);
           if (bodyEls.glyph) bodyEls.glyph.classList.toggle("on", !!st.on);
