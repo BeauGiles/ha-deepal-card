@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.4";
+  const CARD_VERSION = "1.24.5";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -1225,6 +1225,8 @@
     /* An ha-card, so the border, corners and shadow come from the theme. */
     .wrap {
       background: var(--deepal-wrap-bg);
+      /* Size the wash to the border too, or it repeats under it. */
+      background-origin: border-box;
       color: var(--deepal-text);
       padding: 18px 16px 16px;
       box-sizing: border-box;
