@@ -52,7 +52,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.22.0";
+  const CARD_VERSION = "1.23.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -133,6 +133,7 @@
       cycle_angle: "Tap car to change angle",
       background: "Background",
       charge_animation: "Charging animation",
+      drive_animation: "In use animation",
       image: "Custom image URL (optional)",
       map_path: "Location tap path (optional dashboard)",
       garage_entity: "Garage door (when home)",
@@ -176,6 +177,9 @@
     }
     if (schema.name === "charge_animation") {
       return "Sweep moves a charge wash left to right behind the car. Pulse is the older glow. Off keeps the studio wash still.";
+    }
+    if (schema.name === "drive_animation") {
+      return "Shown while the car is In use. Side-on keeps the car's profile with the road moving under it.";
     }
     if (schema.name === "confirm_actions") {
       return "Require a second tap within a few seconds for lock, windows, boot, climate, wheel heat, seat heat, and the garage door.";
@@ -6263,6 +6267,7 @@
         cycle_angle: cycleAngleEnabled(this._config),
         background: this._config.background || "auto",
         charge_animation: chargeAnimation(this._config),
+        drive_animation: driveAnimation(this._config),
         image: this._config.image || "",
         map_path:
           this._config.map_path ||
@@ -6381,6 +6386,19 @@
                   options: [
                     { value: "sweep", label: "Sweep (left to right)" },
                     { value: "pulse", label: "Pulse (soft glow)" },
+                    { value: "off", label: "Off" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "drive_animation",
+              selector: {
+                select: {
+                  options: [
+                    { value: "side", label: "Side-on" },
+                    { value: "top", label: "From above" },
                     { value: "off", label: "Off" },
                   ],
                   mode: "dropdown",
