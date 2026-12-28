@@ -35,6 +35,7 @@
  *     garage / paint names = S07 studio washes (full dark in dark theme;
  *       light theme = tinted shell + dark hero stage so the card isn’t a black slab)
  *   drive_animation: side | top | off   # while In use: side-on (needs a side picture) or from above
+ *   images: { top: /local/car-top.png } # your own nose-up cutout for the overhead view
  *   body_color: "#9bbb2f"               # that car's colour; default follows paint
  *   angle: sidefront | side | sideback     # which cutout when paint/images has multiple
  *   cycle_angle: true|false                # tap car to cycle angles (default true)
@@ -51,7 +52,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.21.0";
+  const CARD_VERSION = "1.22.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -2057,6 +2058,16 @@
       width: 100%;
       height: 100%;
       filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+    }
+    .road-car > img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+    }
+    .road-car [hidden] {
+      display: none;
     }
     .road-car .top-body {
       fill: var(--top-body);
@@ -4308,7 +4319,7 @@
                 <span class="lane outer" style="--at: -1.5"></span>
                 <span class="lane" style="--at: -0.5"></span>
                 <span class="lane" style="--at: 0.5"></span>
-                <div class="road-car">${TOP_CAR_SVG}</div>
+                <div class="road-car">${TOP_CAR_SVG}<img alt="" hidden /></div>
               </div>
               <div class="side-drive" aria-hidden="true" hidden>
                 <div class="side-road"></div>
@@ -4521,6 +4532,17 @@
         wheel.append(copy);
         car.append(wheel);
       }
+    }
+
+    /** `images.top`, a nose-up cutout of your own, stands in for the drawn car. */
+    _setTopPicture(url) {
+      const car = this._els.road.querySelector(".road-car");
+      const img = car.querySelector("img");
+      if ((img.getAttribute("src") || "") === url) return;
+      if (url) img.src = url;
+      else img.removeAttribute("src");
+      img.hidden = !url;
+      car.querySelector("svg").toggleAttribute("hidden", !!url);
     }
 
     _setHeroImage(url) {
@@ -5174,6 +5196,7 @@
         this._els.road.hidden = !driving || !!sideUrl;
         this._els.hero.classList.toggle("driving", driving);
         this._els.road.style.setProperty("--top-body", bodyColor(this._config));
+        this._setTopPicture(mergedPaintImages(this._config).top || "");
       }
       this._setSideDrive(sideUrl);
 

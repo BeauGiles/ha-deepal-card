@@ -58,6 +58,7 @@ background: auto       # auto = paint wash; soft = cool app gradient; or a studi
 charge_animation: sweep # sweep (left to right) | pulse (soft glow) | off
 drive_animation: side   # while In use: side (needs a side picture, e.g. paint: cosmic) | top | off
 body_color: "#9bbb2f"   # that car's colour; defaults to the paint, else silver
+# images: { top: /local/car-top.png }  # your own nose-up cutout for drive_animation: top
 ```
 
 `entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Cosmic). Set `show_title: false` to hide it entirely.
