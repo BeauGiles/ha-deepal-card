@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.1";
+  const CARD_VERSION = "1.24.2";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -481,6 +481,12 @@
     ["CHANGANUNITYPE-REGULAR.TTF", "400 500"],
     ["CHANGANUNITYPE-BOLD.TTF", "600 900"],
   ];
+  /**
+   * The font draws °, ·, quotes, bullets and arrows a full character wide, as in
+   * Chinese text, so those come from the system font instead.
+   */
+  const CHANGAN_FONT_RANGE =
+    "U+0000-009F, U+00C0-00D6, U+00D8-00F6, U+00F8-02AF, U+0300-1FFF, U+2C00-10FFFF";
   let changanFontRequested = false;
 
   /** Register once per page; a missing file leaves the system font in place. */
@@ -492,6 +498,7 @@
       const face = new FontFace("DeepalChanganUni", `url("${url}")`, {
         weight,
         display: "swap",
+        unicodeRange: CHANGAN_FONT_RANGE,
       });
       document.fonts.add(face);
       face.load().catch(() => {
@@ -1436,18 +1443,6 @@
       display: none !important;
     }
 
-    /* Cabin / climate tile: drop the heading; keep status line + control. */
-    .tile.tile-cabin .tile-title {
-      display: none !important;
-    }
-
-    .tile.tile-cabin .tile-sub {
-      margin-top: 0;
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--deepal-text);
-    }
-
     /* Heat cue only — do not style the power ring (that means climate On). */
     .tile.tile-hot {
       background:
@@ -1459,8 +1454,6 @@
         var(--deepal-card);
     }
 
-    /* Beat .tile.tile-cabin .tile-sub specificity so Hot actually tints. */
-    .tile.tile-cabin.tile-hot .tile-sub,
     .tile.tile-hot .tile-sub {
       color: #ffb070;
     }
@@ -2228,7 +2221,8 @@
     }
 
     .vehicle-status {
-      font-size: 20px;
+      margin-top: -10px;
+      font-size: 17px;
       font-weight: 500;
       letter-spacing: -0.02em;
       color: var(--deepal-subtext);
@@ -2804,14 +2798,10 @@
     return c != null && Math.round(c) >= HOT_CABIN_C;
   }
 
+  /** Second line of the cabin tile; the temperature is its heading. */
   function formatClimateTileSub(insideTemp, climateOn) {
-    if (!insideTemp || isUnavailable(insideTemp)) {
-      return climateOn ? "Cabin · On" : "Cabin · Off";
-    }
-    const base = formatTemp(insideTemp);
-    if (climateOn) return `${base} · On`;
-    if (isHotCabin(insideTemp, false)) return `${base} · Hot`;
-    return `${base} · Off`;
+    if (climateOn) return "Climate on";
+    return isHotCabin(insideTemp, false) ? "Hot · climate off" : "Climate off";
   }
 
   function isHttpUrl(value) {
@@ -4309,6 +4299,8 @@
     }
 
     _controlCaption(key, st) {
+      // "Open boot" wraps onto two lines; the tap still confirms with it.
+      if (st && st.action === "Open boot") return "Boot";
       if (st && st.action) return st.action;
       const meta = ACTION_META[key];
       return (meta && meta.short) || key;
@@ -5663,8 +5655,8 @@
 
         if (type === "temperature") {
           if (title) {
-            setText(title, "");
-            title.hidden = true;
+            setText(title, formatTemp(insideTemp));
+            title.hidden = false;
           }
           const hot = isHotCabin(insideTemp, climateOn);
           setText(sub, formatClimateTileSub(insideTemp, climateOn));
