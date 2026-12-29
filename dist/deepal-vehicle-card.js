@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.5";
+  const CARD_VERSION = "1.24.6";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -671,6 +671,7 @@
     { key: "warning_eps", domain: "binary_sensor", slot: "warnEps" },
     { key: "connect_status", domain: "binary_sensor", slot: "online" },
     { key: "vehicle_status", domain: "sensor", slot: "vehicleStatus" },
+    { key: "speed", domain: "sensor", slot: "speed" },
     { key: "location", domain: "device_tracker", slot: "location" },
   ];
 
@@ -779,6 +780,7 @@
     online: "online",
     connect_status: "online",
     vehicle_status: "vehicleStatus",
+    speed: "speed",
     location: "location",
     device_tracker: "location",
     garage: "garage",
@@ -2977,6 +2979,19 @@
     return /^in\s*use$/i.test(String(vehicleStatus.state || "").trim());
   }
 
+  /**
+   * The car's status can stay "In use" for minutes after it stops. Anything open (bar a window),
+   * or unlocked at a standstill, says it's parked. A locked car waiting at lights still counts.
+   */
+  function isClearlyParked(hass, entities, { unlocked }) {
+    const open = OPENING_LINES.some(
+      (spec) => spec.kind === "door" && isOn(stateObj(hass, entities[spec.slot]))
+    );
+    if (open || isOn(stateObj(hass, entities.anyDoor))) return true;
+    const speed = stateObj(hass, entities.speed);
+    return unlocked && !isUnavailable(speed) && Number(speed.state) === 0;
+  }
+
   /** side (default) | top | off. While the car's status is "In use". */
   function driveAnimation(config) {
     const raw = config && config.drive_animation;
@@ -5163,10 +5178,29 @@
       const lockUnknown = isUnavailable(lock);
       const lockOffline = !lock || lock.state === "unavailable";
       const chargingOn = isOn(charging);
+      const location = stateObj(this._hass, this._entities.location);
+      const garageId = resolveGarageEntity(this._config, this._entities);
+      const garageState = stateObj(this._hass, garageId);
+      const atHome =
+        !!location &&
+        !isUnavailable(location) &&
+        String(location.state || "").toLowerCase() === "home";
+      const garageAvailable = !!(garageId && garageState && !isUnavailable(garageState));
+      const tileState = {
+        plugged,
+        charging: isOn(charging),
+        atHome,
+        garageAvailable,
+      };
+      // The Charge tile already says "Plugged in", so the status line needn't.
+      const chargeTileShown = resolveActiveTiles(this._config, {
+        ...tileState,
+        wideLayout: this._wideTileLayout(),
+      }).includes("charge");
       const vehicleStatus = deriveVehicleStatus({
         lock,
         charging,
-        plugged,
+        plugged: plugged && !chargeTileShown,
         climateOn,
         vehicleStatus: vehicleUse,
         power: chargePower,
@@ -5180,7 +5214,8 @@
         driveAnimation(this._config) !== "off" &&
         isInUse(vehicleUse) &&
         !plugged &&
-        !chargingOn;
+        !chargingOn &&
+        !isClearlyParked(this._hass, this._entities, { unlocked });
       // Side-on needs a side picture; without one the car is drawn from above.
       const sideUrl =
         driving && driveAnimation(this._config) === "side"
@@ -5322,7 +5357,7 @@
           vehicleStatus.kind === "plugged";
         const hint = chargingOn
           ? formatChargingStatus(chargePower)
-          : plugged
+          : plugged && !chargeTileShown
             ? "Plugged in"
             : "";
         if (hint && !primaryIsCharge) {
@@ -5486,7 +5521,6 @@
             this._busy === this._entities.windowsLower ||
             this._busy === this._entities.windowsRaise,
           on: windowsOpen,
-          muted: !windowsOpen,
           icon: windowsOpen
             ? "mdi:window-open-variant"
             : "mdi:window-closed-variant",
@@ -5567,22 +5601,8 @@
         btn.title = actionLabel;
       }
 
-      const location = stateObj(this._hass, this._entities.location);
-      const garageId = resolveGarageEntity(this._config, this._entities);
-      const garageState = stateObj(this._hass, garageId);
-      const atHome =
-        !!location &&
-        !isUnavailable(location) &&
-        String(location.state || "").toLowerCase() === "home";
-      const garageAvailable = !!(garageId && garageState && !isUnavailable(garageState));
-
       this._applyControlVisibility();
-      this._renderTileShells({
-        plugged,
-        charging: chargingOn,
-        atHome,
-        garageAvailable,
-      });
+      this._renderTileShells(tileState);
       this._updateTiles({
         insideTemp,
         climateOn,
