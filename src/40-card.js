@@ -1724,6 +1724,10 @@
           "attention",
           !!vehicleStatus.attention
         );
+        this._els.vehicleStatus.classList.toggle(
+          "beside-bar",
+          barShown && (vehicleStatus.kind === "charging" || vehicleStatus.kind === "plugged")
+        );
       }
       // Unlocked / In use / Climate win over plug state in the primary line —
       // keep plug/charge visible underneath so it still "updates".

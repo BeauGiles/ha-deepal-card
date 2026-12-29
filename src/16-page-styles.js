@@ -6,7 +6,7 @@
       text-align: left; cursor: pointer; box-sizing: border-box; }
     .address-row[hidden], .extras[hidden] { display: none; }
     .address-row ha-icon { flex: none; color: var(--deepal-subtext); }
-    .address-row .place { font-weight: 600; font-size: 14px; }
+    .address-row .place { font-weight: 600; font-size: 15px; }
     .address-row .since, .sub { font-size: 12px; color: var(--deepal-subtext); }
     .extras { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .chip { display: inline-flex; gap: 6px; align-items: center; padding: 8px 12px; border: 1px solid var(--deepal-border);
@@ -42,7 +42,7 @@
     @media (prefers-reduced-motion: reduce) { .charge-bar .moving::after { display: none; } }
     .charge-bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--deepal-text); }
     .charge-bar .ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 6px;
-      font-size: 12px; color: var(--deepal-subtext); }
+      font-size: 14px; color: var(--deepal-subtext); }
     .tile, .ctrl-btn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
     .power-ring.armed { outline: 2px solid var(--deepal-accent); outline-offset: 2px; }
     .fuel-line { font-size: 14px; color: var(--deepal-subtext); }
