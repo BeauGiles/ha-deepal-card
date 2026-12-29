@@ -66,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.26.2";
+  const CARD_VERSION = "1.26.3";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -2333,7 +2333,7 @@
 
     /* The charge bar carries the detail, so its label steps back. */
     .vehicle-status.beside-bar {
-      font-size: 15px;
+      font-size: 17px;
     }
 
     .vehicle-status:empty {
@@ -2922,7 +2922,7 @@
     @media (prefers-reduced-motion: reduce) { .charge-bar .moving::after { display: none; } }
     .charge-bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--deepal-text); }
     .charge-bar .ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 6px;
-      font-size: 14px; color: var(--deepal-subtext); }
+      font-size: 16px; color: var(--deepal-subtext); }
     .tile, .ctrl-btn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
     .power-ring.armed { outline: 2px solid var(--deepal-accent); outline-offset: 2px; }
     .fuel-line { font-size: 14px; color: var(--deepal-subtext); }
@@ -6606,23 +6606,15 @@
       if (!shown) return false;
       const now = Math.max(0, Math.min(100, soc));
       const target = Number.isFinite(limit) && limit > 0 ? Math.min(100, limit) : null;
-      const range = this._st("range");
-      const km = range ? Number(range.state) : NaN;
-      const unit = (range && range.attributes.unit_of_measurement) || "km";
       // The range is already at the top of the card.
       const left = `${Math.round(now)}%`;
       const goal = target == null ? "" : `${Math.round(target)}%`;
-      const about =
-        target != null && now > 0 && Number.isFinite(km) && showRange(this._config)
-          ? `${this._t("about")} ${Math.round((km / now) * target)} ${unit}`
-          : "";
       let right;
       if (done) {
         right = this._t("Ready to unplug");
       } else if (charging) {
         const finish = this._finishText();
-        right = [finish ? `${goal} ${this._t("at")} ${finish}`.trim() : goal && `${this._t("Target")} ${goal}`, about];
-        right = right.filter(Boolean).join(" · ");
+        right = finish ? `${goal} ${this._t("at")} ${finish}`.trim() : goal && `${this._t("Target")} ${goal}`;
       } else {
         const start = this._st("scheduleStart");
         const starts =

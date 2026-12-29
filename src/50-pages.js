@@ -131,23 +131,15 @@
       if (!shown) return false;
       const now = Math.max(0, Math.min(100, soc));
       const target = Number.isFinite(limit) && limit > 0 ? Math.min(100, limit) : null;
-      const range = this._st("range");
-      const km = range ? Number(range.state) : NaN;
-      const unit = (range && range.attributes.unit_of_measurement) || "km";
       // The range is already at the top of the card.
       const left = `${Math.round(now)}%`;
       const goal = target == null ? "" : `${Math.round(target)}%`;
-      const about =
-        target != null && now > 0 && Number.isFinite(km) && showRange(this._config)
-          ? `${this._t("about")} ${Math.round((km / now) * target)} ${unit}`
-          : "";
       let right;
       if (done) {
         right = this._t("Ready to unplug");
       } else if (charging) {
         const finish = this._finishText();
-        right = [finish ? `${goal} ${this._t("at")} ${finish}`.trim() : goal && `${this._t("Target")} ${goal}`, about];
-        right = right.filter(Boolean).join(" · ");
+        right = finish ? `${goal} ${this._t("at")} ${finish}`.trim() : goal && `${this._t("Target")} ${goal}`;
       } else {
         const start = this._st("scheduleStart");
         const starts =
