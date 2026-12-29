@@ -65,7 +65,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.3";
+  const CARD_VERSION = "1.25.4";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -3179,7 +3179,7 @@
 
   /**
    * The car's status can stay "In use" for minutes after it stops. Anything open (bar a window),
-   * or unlocked at a standstill, says it's parked. A locked car waiting at lights still counts.
+   * or unlocked without a speed above 0, says it's parked. A locked car waiting at lights still counts.
    */
   function isClearlyParked(hass, entities, { unlocked }) {
     const open = OPENING_LINES.some(
@@ -3187,7 +3187,18 @@
     );
     if (open || isOn(stateObj(hass, entities.anyDoor))) return true;
     const speed = stateObj(hass, entities.speed);
-    return unlocked && !isUnavailable(speed) && Number(speed.state) === 0;
+    return unlocked && !(!isUnavailable(speed) && Number(speed.state) > 0);
+  }
+
+  /** In use and not evidently parked. Drives the animation, and outranks Unlocked. */
+  function isMoving(hass, entities, vehicleStatus, { unlocked, plugged, charging }) {
+    return (
+      isInUse(vehicleStatus) &&
+      // A car on a cable isn't being driven, whatever its status says.
+      !plugged &&
+      !charging &&
+      !isClearlyParked(hass, entities, { unlocked })
+    );
   }
 
   /** side (default) | top | off. While the car's status is "In use". */
@@ -3273,13 +3284,15 @@
       vehicleStatus,
       power,
       powerStatus,
+      moving,
     } = ctx;
 
     // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
     // "Asleep" uses power_status Off for ASLEEP_AFTER_MS, not connect_status.
-    if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
+    // Not while it's moving: the car reports locking itself a little after it pulls away.
+    if (!moving && lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", kind: "unlocked", attention: true };
     }
     // Prefer vehicle_status "In use" over Locked / Charging / Climate — it's the
@@ -5640,7 +5653,13 @@
         ...tileState,
         wideLayout: this._wideTileLayout(),
       }).includes("charge");
+      const moving = isMoving(this._hass, this._entities, vehicleUse, {
+        unlocked,
+        plugged,
+        charging: chargingOn,
+      });
       const vehicleStatus = deriveVehicleStatus({
+        moving,
         lock,
         charging,
         plugged: plugged && !chargeTileShown,
@@ -5654,13 +5673,9 @@
       const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
         locked,
       });
-      // A car on a cable isn't being driven, whatever its status says.
-      const driving =
-        driveAnimation(this._config) !== "off" &&
-        isInUse(vehicleUse) &&
-        !plugged &&
-        !chargingOn &&
-        !isClearlyParked(this._hass, this._entities, { unlocked });
+      // The address row is for a parked car: _updateExtras hides it while the card says In use.
+      this._inUse = vehicleStatus.kind === "in_use";
+      const driving = driveAnimation(this._config) !== "off" && moving;
       // Side-on needs a side picture; without one the car is drawn from above.
       const sideUrl =
         driving && driveAnimation(this._config) === "side"
@@ -6480,7 +6495,7 @@
       }
       const info = configFlag(this._config, "show_address", true) ? this._parked() : null;
       const hasPlace = !!(this._entities.location || this._entities.parkedAddress);
-      addressRow.hidden = !info || !hasPlace;
+      addressRow.hidden = !info || !hasPlace || this._inUse;
       if (!addressRow.hidden) {
         setText(addressRow.querySelector(".place"), info.place);
         setText(addressRow.querySelector(".since"), info.since);
@@ -6845,7 +6860,13 @@
       const limit = Number((this._st("chargeLimit") || {}).state);
       const low = Number(this._config.low_battery_warning) || 20;
       const image = resolveHeroImage(this._hass, this._config, this._entities.image, plugged ? "sideback" : "side");
+      const moving = isMoving(this._hass, this._entities, this._st("vehicleStatus"), {
+        unlocked: (this._st("lock") || {}).state === "unlocked",
+        plugged,
+        charging: isOn(this._st("charging")),
+      });
       const status = deriveVehicleStatus({
+        moving,
         lock: stateObj(this._hass, this._entities.lock),
         charging: this._st("charging"),
         plugged,

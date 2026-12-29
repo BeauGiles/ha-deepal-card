@@ -1564,7 +1564,13 @@
         ...tileState,
         wideLayout: this._wideTileLayout(),
       }).includes("charge");
+      const moving = isMoving(this._hass, this._entities, vehicleUse, {
+        unlocked,
+        plugged,
+        charging: chargingOn,
+      });
       const vehicleStatus = deriveVehicleStatus({
+        moving,
         lock,
         charging,
         plugged: plugged && !chargeTileShown,
@@ -1578,13 +1584,9 @@
       const openingStatus = deriveOpeningStatus(this._hass, this._entities, {
         locked,
       });
-      // A car on a cable isn't being driven, whatever its status says.
-      const driving =
-        driveAnimation(this._config) !== "off" &&
-        isInUse(vehicleUse) &&
-        !plugged &&
-        !chargingOn &&
-        !isClearlyParked(this._hass, this._entities, { unlocked });
+      // The address row is for a parked car: _updateExtras hides it while the card says In use.
+      this._inUse = vehicleStatus.kind === "in_use";
+      const driving = driveAnimation(this._config) !== "off" && moving;
       // Side-on needs a side picture; without one the car is drawn from above.
       const sideUrl =
         driving && driveAnimation(this._config) === "side"
