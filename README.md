@@ -40,7 +40,7 @@ controls:              # optional; up to 4 of the actions below
   - boot
   - lights
 show_controls_title: true   # “Vehicle control” heading above the buttons
-show_control_labels: false  # next-action labels under buttons (Unlock, ⬇️ Windows, …)
+show_control_labels: false  # next-action labels under buttons (Unlock, Close, …)
 confirm_actions: true       # every command needs a second tap (− / + and times don't)
 show_range: true            # estimated range under SOC
 show_opening_status: true   # open doors / windows lines under the car

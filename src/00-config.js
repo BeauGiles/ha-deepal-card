@@ -259,7 +259,7 @@
       return "Heading above the control buttons.";
     }
     if (schema.name === "show_control_labels") {
-      return "Shows the next action under each button (e.g. Unlock, ⬇️ Windows).";
+      return "Shows the next action under each button (e.g. Unlock, Close).";
     }
     if (schema.name === "density") {
       return "Compact tightens padding and the hero so the card sits closer to neighbouring cards.";
