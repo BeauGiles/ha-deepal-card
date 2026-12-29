@@ -90,6 +90,17 @@
       }
     },
 
+    /** What the address row shows, or null while it's hidden. */
+    _addressInfo() {
+      if (!configFlag(this._config, "show_address", true) || this._inUse) return null;
+      if (!this._entities.location && !this._entities.parkedAddress) return null;
+      const old = isOldAddress(
+        stateObj(this._hass, this._entities.parkedAddress),
+        stateObj(this._hass, this._entities.powerStatus)
+      );
+      return old ? null : this._parked();
+    },
+
     /** The address row, fuel line, your own buttons and readings, and the status button. */
     _updateExtras() {
       const { addressRow, extras, statusButton, fuelLine } = this._els;
@@ -98,14 +109,9 @@
         if (el.dataset.text == null) el.dataset.text = el.textContent.trim();
         setText(el, el.dataset.text);
       }
-      const info = configFlag(this._config, "show_address", true) ? this._parked() : null;
-      const hasPlace = !!(this._entities.location || this._entities.parkedAddress);
-      const old = isOldAddress(
-        stateObj(this._hass, this._entities.parkedAddress),
-        stateObj(this._hass, this._entities.powerStatus)
-      );
-      addressRow.hidden = !info || !hasPlace || this._inUse || old;
-      if (!addressRow.hidden) {
+      const info = this._addressInfo();
+      addressRow.hidden = !info;
+      if (info) {
         setText(addressRow.querySelector(".place"), info.place);
         setText(addressRow.querySelector(".since"), info.since);
       }
@@ -161,6 +167,18 @@
       return true;
     },
 
+    _withoutCarName(text) {
+      const id = anchorDeviceId(this._hass, this._config.device || this._config.entity);
+      const device = (this._hass.devices || {})[id] || {};
+      for (const name of [device.name_by_user, device.name, this._config.name]) {
+        if (name && text.toLowerCase().startsWith(`${name.toLowerCase()} `)) {
+          const rest = text.slice(name.length + 1);
+          return rest.charAt(0).toUpperCase() + rest.slice(1);
+        }
+      }
+      return text;
+    },
+
     _customHtml() {
       const nameOf = (item, state) =>
         item.name || (state && state.attributes.friendly_name) || item.entity;
@@ -177,8 +195,9 @@
         const state = stateObj(this._hass, item.entity);
         const unit = (state && state.attributes.unit_of_measurement) || "";
         const value = state && !isUnavailable(state) ? `${state.state}${unit ? ` ${unit}` : ""}` : "—";
-        return `<button type="button" class="chip" data-act="info" data-id="${esc(item.entity)}">
-          ${item.icon ? `<ha-icon icon="${esc(item.icon)}"></ha-icon>` : ""}${esc(nameOf(item, state))}: ${esc(value)}</button>`;
+        const label = item.name || this._withoutCarName(nameOf(item, state));
+        return `<button type="button" class="chip stat" data-act="info" data-id="${esc(item.entity)}">
+          ${item.icon ? `<ha-icon icon="${esc(item.icon)}"></ha-icon>` : ""}<span>${esc(label)}</span><b>${esc(value)}</b></button>`;
       });
       return [...buttons, ...readings].join("");
     },
@@ -503,18 +522,21 @@
       });
       const parked = this._parked();
       const offline = offlineSince(this._st("online"), this._st("lastUpdated"));
+      const open = summariseOpenings(
+        [...openings.doors.labels, ...openings.windows.labels],
+        (text) => this._t(text)
+      );
+      const place =
+        !open && (!status.text || status.kind === "locked" || status.kind === "asleep") ? parked && parked.place : "";
       const line = [
         offline ? `${this._t("Car offline")} · ${this._t("seen")} ${offline}` : "",
-        this._t(status.text),
-        openings.doors && openings.doors.text,
-        openings.windows && openings.windows.text,
-        !status.text || status.kind === "locked" || status.kind === "asleep" ? parked && parked.place : "",
+        [this._t(status.text), open].filter(Boolean).join(", "),
+        place,
       ].filter(Boolean).join(" · ");
+      const figures = [`${Number.isFinite(soc) ? Math.round(soc) : "—"}%`, this._value("range")].filter(Boolean).join(" · ");
       return `<div class="compact" data-act="tap" role="button" tabindex="0">
-        <div><div class="title">${esc(this._cardTitle())}</div>
-          <div class="big">${Number.isFinite(soc) ? Math.round(soc) : "—"}%</div>
-          <div class="sub">${esc(this._value("range"))}</div></div>
-        <div>${image.url ? `<img src="${esc(image.url)}" alt="">` : ""}</div>
+        <div class="top"><div class="title">${esc(this._cardTitle())}</div><div class="figures">${esc(figures)}</div></div>
+        ${image.url ? `<img src="${esc(image.url)}" alt="">` : ""}
         <div class="bar">${Number.isFinite(soc) ? `<div class="fill${!plugged && soc <= low ? " low" : ""}" style="width:${Math.max(0, Math.min(100, soc))}%"></div>` : ""}
           ${plugged && limit > 0 ? `<div class="mark" style="left:${Math.min(100, limit)}%"></div>` : ""}</div>
         <div class="line">${esc(line)}</div></div>`;

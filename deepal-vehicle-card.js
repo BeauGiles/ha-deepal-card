@@ -66,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.5";
+  const CARD_VERSION = "1.26.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -180,13 +180,19 @@
       show_charge_bar: "Show the charge bar",
       drive_animation: "In use animation",
       image: "Custom image URL (optional)",
+      top_image: "Overhead picture URL (optional)",
       map_path: "Location tap path (optional dashboard)",
       garage_entity: "Garage door (when home)",
     };
+    if (schema.name.startsWith("button_name|")) return "Name";
+    if (schema.name.startsWith("button_icon|")) return "Icon";
     return labels[schema.name] || schema.name;
   }
 
   function editorHelper(schema) {
+    if (schema.name === "top_image") {
+      return "A nose-up cutout of your car, used in the view from above.";
+    }
     if (schema.name === "status_details") {
       return "Turn off to show only the car, with the odometer underneath.";
     }
@@ -2834,7 +2840,10 @@
     .chip.on { border-color: var(--deepal-accent); color: var(--deepal-accent); }
     .chip.armed, .round.armed, .levels button.armed { outline: 2px solid var(--deepal-accent); }
     .chip:disabled { opacity: 0.45; cursor: default; }
-    .status-button { position: absolute; right: 8px; bottom: 6px; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
+    .chip.stat { border-color: transparent; background: none; padding: 4px 6px; color: var(--deepal-subtext); }
+    .chip.stat b { color: var(--deepal-text); font-weight: 600; }
+    .tile.tile-schedule .tile-sub { white-space: pre-line; }
+    .status-button { position: absolute; right: 0; top: 0; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
       border: 1px solid var(--deepal-border); background: var(--deepal-btn-bg); color: var(--deepal-text); cursor: pointer; padding: 0; }
     .status-button[hidden] { display: none; }
     .map-credit { position: absolute; right: 4px; top: 2px; z-index: 3; font-size: 7px; line-height: 1.4; padding: 0 3px;
@@ -2921,13 +2930,15 @@
       background: var(--deepal-btn-bg); color: var(--deepal-text); font-size: 23px; cursor: pointer; }
     input[type="time"] { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--deepal-border);
       background: var(--deepal-btn-bg); color: var(--deepal-text); }
-    .compact { display: grid; grid-template-columns: 1fr 45%; gap: 4px 12px; align-items: center; cursor: pointer; }
-    .compact img { width: 100%; max-height: 90px; object-fit: contain; }
-    .compact .bar { grid-column: 1 / -1; position: relative; height: 6px; border-radius: 3px; background: var(--deepal-ring-track); }
+    .compact { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; cursor: pointer; }
+    .compact .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .compact .figures { margin-left: auto; white-space: nowrap; font-size: 22px; font-weight: 600; }
+    .compact img { width: 100%; max-height: 120px; object-fit: contain; }
+    .compact .bar { position: relative; height: 6px; border-radius: 3px; background: var(--deepal-ring-track); }
     .compact .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--deepal-battery); }
     .compact .fill.low { background: #ef8d00; }
     .compact .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--deepal-text); }
-    .compact .line { grid-column: 1 / -1; font-size: 13px; color: var(--deepal-subtext); }
+    .compact .line { font-size: 15px; color: var(--deepal-subtext); }
   `;
   function stateObj(hass, entityId) {
     if (!hass || !entityId) return null;
@@ -3349,14 +3360,35 @@
   }
 
   function formatOpeningGroup(items, { locked, doorLike }) {
-    if (!items.length) return { text: "", attention: false };
+    const labels = items.map((item) => item.label);
+    if (!items.length) return { text: "", attention: false, labels };
     const first = items[0].label;
     const more = items.length - 1;
     const text = more > 0 ? `${first} + ${more} more` : first;
     const attention = items.some((item) =>
       openingWarns(item.state, { locked, doorLike })
     );
-    return { text, attention };
+    return { text, attention, labels };
+  }
+
+  /** Everything open, in one phrase: a single opening by name, more by count. */
+  function summariseOpenings(labels, t) {
+    if (!labels.length) return "";
+    if (labels.length === 1) return t(labels[0]);
+    const parts = [];
+    const count = (test, one, many) => {
+      const found = labels.filter(test);
+      if (!found.length) return;
+      // The all-doors and all-windows sensors don't say how many.
+      if (found[0] === "Door Open" || found[0] === "Window Open") parts.push(t(`a ${one}`));
+      else parts.push(`${found.length} ${t(found.length > 1 ? many : one)}`);
+    };
+    count((label) => label.endsWith("Door Open"), "door", "doors");
+    if (labels.includes("Boot Open")) parts.push(t("boot"));
+    if (labels.includes("Bonnet Open")) parts.push(t("bonnet"));
+    count((label) => label.endsWith("Window Open"), "window", "windows");
+    const last = parts.pop();
+    return `${parts.length ? `${parts.join(", ")} ${t("and")} ` : ""}${last} ${t("open")}`;
   }
 
   /**
@@ -3608,33 +3640,12 @@
       };
     }
 
-    if (plugged) {
-      if (limitPct != null) {
-        return {
-          fill,
-          text: `${limitPct}%`,
-          caption: "limit",
-          icon: null,
-          bolt: false,
-          compact: false,
-        };
-      }
+    // Idle: the number matches the ring, with the limit beneath.
+    if (socPct != null && (plugged || limitPct != null)) {
       return {
         fill,
-        text: socPct != null ? `${Math.round(socPct)}%` : "—",
-        caption: "",
-        icon: null,
-        bolt: false,
-        compact: false,
-      };
-    }
-
-    // Unplugged: useful idle fact is charge limit; else a plug icon.
-    if (limitPct != null) {
-      return {
-        fill,
-        text: `${limitPct}%`,
-        caption: "limit",
+        text: `${Math.round(socPct)}%`,
+        caption: limitPct != null ? `max ${limitPct}%` : "",
         icon: null,
         bolt: false,
         compact: false,
@@ -4650,11 +4661,12 @@
         const type = types[index];
         if (!type) {
           tileEl.hidden = true;
-          tileEl.classList.remove("tile-location", "tile-cabin", "tile-hot");
+          tileEl.classList.remove("tile-location", "tile-schedule", "tile-cabin", "tile-hot");
           return;
         }
         tileEl.hidden = false;
         tileEl.classList.toggle("tile-location", type === "location");
+        tileEl.classList.toggle("tile-schedule", type === "schedule");
         tileEl.classList.toggle(
           "tile-cabin",
           type === "temperature" || type === "climate"
@@ -4748,6 +4760,9 @@
       root.innerHTML = `
         <ha-card class="wrap">
           <div class="visual-pane">
+            <button type="button" class="status-button" title="Car status" aria-label="Car status" hidden>
+                <ha-icon icon="mdi:car-info"></ha-icon>
+            </button>
             <div class="metrics">
               <div class="card-title" hidden></div>
               <button type="button" class="metric-btn soc-metric" title="State of charge">
@@ -4788,9 +4803,6 @@
                 <div class="side-car"><img alt="" /></div>
               </div>
               <div class="hero-placeholder">Vehicle image</div>
-              <button type="button" class="status-button" title="Car status" aria-label="Car status" hidden>
-                <ha-icon icon="mdi:car-info"></ha-icon>
-              </button>
             </div>
             <div class="status-stack">
               <div class="vehicle-status"></div>
@@ -6204,7 +6216,7 @@
             const state = this._st(slot);
             return state && /^\d\d:\d\d/.test(state.state) ? state.state.slice(0, 5) : "";
           });
-          const between = times.every(Boolean) ? ` · ${times.join("–")}` : "";
+          const between = times.every(Boolean) ? `\n${times.join("–")}` : "";
           setText(
             sub,
             !available ? "Unavailable" : `${this._t(scheduleOn ? "On" : "Off")}${between}`
@@ -6314,7 +6326,7 @@
             !!location &&
             String(location.state) === "not_home";
           const street =
-            parked && !parked.zone && parked.place !== label
+            parked && !parked.zone && parked.place !== label && !this._addressInfo()
               ? String(parked.place).split(",")[0]
               : "";
           if (bodyEls.mapBadge) {
@@ -6500,6 +6512,17 @@
       }
     },
 
+    /** What the address row shows, or null while it's hidden. */
+    _addressInfo() {
+      if (!configFlag(this._config, "show_address", true) || this._inUse) return null;
+      if (!this._entities.location && !this._entities.parkedAddress) return null;
+      const old = isOldAddress(
+        stateObj(this._hass, this._entities.parkedAddress),
+        stateObj(this._hass, this._entities.powerStatus)
+      );
+      return old ? null : this._parked();
+    },
+
     /** The address row, fuel line, your own buttons and readings, and the status button. */
     _updateExtras() {
       const { addressRow, extras, statusButton, fuelLine } = this._els;
@@ -6508,14 +6531,9 @@
         if (el.dataset.text == null) el.dataset.text = el.textContent.trim();
         setText(el, el.dataset.text);
       }
-      const info = configFlag(this._config, "show_address", true) ? this._parked() : null;
-      const hasPlace = !!(this._entities.location || this._entities.parkedAddress);
-      const old = isOldAddress(
-        stateObj(this._hass, this._entities.parkedAddress),
-        stateObj(this._hass, this._entities.powerStatus)
-      );
-      addressRow.hidden = !info || !hasPlace || this._inUse || old;
-      if (!addressRow.hidden) {
+      const info = this._addressInfo();
+      addressRow.hidden = !info;
+      if (info) {
         setText(addressRow.querySelector(".place"), info.place);
         setText(addressRow.querySelector(".since"), info.since);
       }
@@ -6571,6 +6589,18 @@
       return true;
     },
 
+    _withoutCarName(text) {
+      const id = anchorDeviceId(this._hass, this._config.device || this._config.entity);
+      const device = (this._hass.devices || {})[id] || {};
+      for (const name of [device.name_by_user, device.name, this._config.name]) {
+        if (name && text.toLowerCase().startsWith(`${name.toLowerCase()} `)) {
+          const rest = text.slice(name.length + 1);
+          return rest.charAt(0).toUpperCase() + rest.slice(1);
+        }
+      }
+      return text;
+    },
+
     _customHtml() {
       const nameOf = (item, state) =>
         item.name || (state && state.attributes.friendly_name) || item.entity;
@@ -6587,8 +6617,9 @@
         const state = stateObj(this._hass, item.entity);
         const unit = (state && state.attributes.unit_of_measurement) || "";
         const value = state && !isUnavailable(state) ? `${state.state}${unit ? ` ${unit}` : ""}` : "—";
-        return `<button type="button" class="chip" data-act="info" data-id="${esc(item.entity)}">
-          ${item.icon ? `<ha-icon icon="${esc(item.icon)}"></ha-icon>` : ""}${esc(nameOf(item, state))}: ${esc(value)}</button>`;
+        const label = item.name || this._withoutCarName(nameOf(item, state));
+        return `<button type="button" class="chip stat" data-act="info" data-id="${esc(item.entity)}">
+          ${item.icon ? `<ha-icon icon="${esc(item.icon)}"></ha-icon>` : ""}<span>${esc(label)}</span><b>${esc(value)}</b></button>`;
       });
       return [...buttons, ...readings].join("");
     },
@@ -6913,18 +6944,21 @@
       });
       const parked = this._parked();
       const offline = offlineSince(this._st("online"), this._st("lastUpdated"));
+      const open = summariseOpenings(
+        [...openings.doors.labels, ...openings.windows.labels],
+        (text) => this._t(text)
+      );
+      const place =
+        !open && (!status.text || status.kind === "locked" || status.kind === "asleep") ? parked && parked.place : "";
       const line = [
         offline ? `${this._t("Car offline")} · ${this._t("seen")} ${offline}` : "",
-        this._t(status.text),
-        openings.doors && openings.doors.text,
-        openings.windows && openings.windows.text,
-        !status.text || status.kind === "locked" || status.kind === "asleep" ? parked && parked.place : "",
+        [this._t(status.text), open].filter(Boolean).join(", "),
+        place,
       ].filter(Boolean).join(" · ");
+      const figures = [`${Number.isFinite(soc) ? Math.round(soc) : "—"}%`, this._value("range")].filter(Boolean).join(" · ");
       return `<div class="compact" data-act="tap" role="button" tabindex="0">
-        <div><div class="title">${esc(this._cardTitle())}</div>
-          <div class="big">${Number.isFinite(soc) ? Math.round(soc) : "—"}%</div>
-          <div class="sub">${esc(this._value("range"))}</div></div>
-        <div>${image.url ? `<img src="${esc(image.url)}" alt="">` : ""}</div>
+        <div class="top"><div class="title">${esc(this._cardTitle())}</div><div class="figures">${esc(figures)}</div></div>
+        ${image.url ? `<img src="${esc(image.url)}" alt="">` : ""}
         <div class="bar">${Number.isFinite(soc) ? `<div class="fill${!plugged && soc <= low ? " low" : ""}" style="width:${Math.max(0, Math.min(100, soc))}%"></div>` : ""}
           ${plugged && limit > 0 ? `<div class="mark" style="left:${Math.min(100, limit)}%"></div>` : ""}</div>
         <div class="line">${esc(line)}</div></div>`;
@@ -7134,6 +7168,9 @@
           delete value.controls_grid;
           delete value.section_location;
           delete value.section_extras;
+          for (const key of Object.keys(value)) {
+            if (key.startsWith("section_button_")) delete value[key];
+          }
           // A picked device takes over from entity:, but only once it's a different car.
           if (value.device) {
             if (value.device === anchorDeviceId(this._hass, this._config.entity)) delete value.device;
@@ -7156,12 +7193,35 @@
               delete this._config[key];
             }
           }
+          if ("top_image" in this._shown) {
+            const top = (value.top_image || "").trim();
+            delete value.top_image;
+            if (top !== this._shown.top_image) {
+              const images = { ...this._config.images };
+              if (top) images.top = top;
+              else delete images.top;
+              if (Object.keys(images).length) value.images = images;
+              else delete this._config.images;
+            }
+          }
+          // Names and icons typed for your own buttons.
+          const edits = {};
+          for (const key of Object.keys(this._shown)) {
+            const match = /^button_(name|icon)\|(.+)$/.exec(key);
+            if (!match) continue;
+            const [, field, id] = match;
+            (edits[id] = edits[id] || {})[field] = value[key] || "";
+            delete value[key];
+          }
           for (const key of ["custom_buttons", "custom_readings"]) {
             if (!value[key]) continue;
             const before = customItems(this._config[key]);
             value[key] = value[key].map((id) => {
               const item = before.find((entry) => entry.entity === id);
-              return item && (item.name || item.icon) ? item : id;
+              const next = { ...item, entity: id, ...(key === "custom_buttons" ? edits[id] : null) };
+              if (!next.name) delete next.name;
+              if (!next.icon) delete next.icon;
+              return next.name || next.icon ? next : id;
             });
           }
           this._config = withFullGridOptions({
@@ -7221,6 +7281,13 @@
         charge_animation: chargeAnimation(this._config),
         drive_animation: driveAnimation(this._config),
         image: this._config.image || "",
+        top_image: (this._config.images && this._config.images.top) || "",
+        ...Object.fromEntries(
+          customItems(this._config.custom_buttons).flatMap((item) => [
+            [`button_name|${item.entity}`, item.name || ""],
+            [`button_icon|${item.entity}`, item.icon || ""],
+          ])
+        ),
         map_path:
           this._config.map_path ||
           this._config.location_path ||
@@ -7237,8 +7304,19 @@
         custom_buttons: customItems(this._config.custom_buttons).map((item) => item.entity),
         custom_readings: customItems(this._config.custom_readings).map((item) => item.entity),
       };
+      // Settings that can't do anything with this setup stay out of the way.
+      const hasMap = !layoutMode(this._config) && tiles.includes("location");
+      const hidden = new Set();
+      if (!hasMap) ["keep_map", "map_style"].forEach((name) => hidden.add(name));
+      // The address row also follows the tap path; compact and status have neither.
+      if (layoutMode(this._config) || (!hasMap && !configFlag(this._config, "show_address", true))) hidden.add("map_path");
+      if (chargeBarShown(this._config) && chargeAnimation(this._config) === "off") hidden.add("charge_animation");
+      const visible = (fields) =>
+        fields
+          .filter((field) => !hidden.has(field.name))
+          .map((field) => (field.schema ? { ...field, schema: visible(field.schema) } : field));
       this._form.data = this._shown;
-      this._form.schema = [
+      this._form.schema = visible([
         {
           name: "device",
           required: true,
@@ -7385,6 +7463,7 @@
               name: "image",
               selector: { text: {} },
             },
+            { name: "top_image", selector: { text: {} } },
           ],
         },
         {
@@ -7590,13 +7669,26 @@
             },
             // YAML items with their own name or icon would be lost by picking here.
             { name: "custom_buttons", selector: { entity: { multiple: true } } },
+            ...customItems(this._config.custom_buttons).map((item, index) => {
+              const state = this._hass.states[item.entity];
+              return {
+                type: "expandable",
+                name: `section_button_${index}`,
+                flatten: true,
+                title: `Button: ${(state && state.attributes.friendly_name) || item.entity}`,
+                schema: [
+                  { name: `button_name|${item.entity}`, selector: { text: {} } },
+                  { name: `button_icon|${item.entity}`, selector: { icon: {} } },
+                ],
+              };
+            }),
             { name: "custom_readings", selector: { entity: { multiple: true } } },
             { name: "accent_color", selector: { text: {} } },
             { name: "background_color", selector: { text: {} } },
             { name: "tap_action", selector: { ui_action: {} } },
           ],
         },
-      ];
+      ]);
     }
   }
 

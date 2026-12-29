@@ -1,23 +1,3 @@
-    if (limitPct != null) {
-      return {
-        fill,
-        text: `${limitPct}%`,
-        caption: "limit",
-        icon: null,
-        bolt: false,
-        compact: false,
-      };
-    }
-    return {
-      fill,
-      text: "",
-      caption: "",
-      icon: "mdi:power-plug-off",
-      bolt: false,
-      compact: false,
-    };
-  }
-
   function aliasActionKey(key) {
     if (
       key === "find" ||

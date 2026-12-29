@@ -546,11 +546,12 @@
         const type = types[index];
         if (!type) {
           tileEl.hidden = true;
-          tileEl.classList.remove("tile-location", "tile-cabin", "tile-hot");
+          tileEl.classList.remove("tile-location", "tile-schedule", "tile-cabin", "tile-hot");
           return;
         }
         tileEl.hidden = false;
         tileEl.classList.toggle("tile-location", type === "location");
+        tileEl.classList.toggle("tile-schedule", type === "schedule");
         tileEl.classList.toggle(
           "tile-cabin",
           type === "temperature" || type === "climate"
@@ -644,6 +645,9 @@
       root.innerHTML = `
         <ha-card class="wrap">
           <div class="visual-pane">
+            <button type="button" class="status-button" title="Car status" aria-label="Car status" hidden>
+                <ha-icon icon="mdi:car-info"></ha-icon>
+            </button>
             <div class="metrics">
               <div class="card-title" hidden></div>
               <button type="button" class="metric-btn soc-metric" title="State of charge">
@@ -684,9 +688,6 @@
                 <div class="side-car"><img alt="" /></div>
               </div>
               <div class="hero-placeholder">Vehicle image</div>
-              <button type="button" class="status-button" title="Car status" aria-label="Car status" hidden>
-                <ha-icon icon="mdi:car-info"></ha-icon>
-              </button>
             </div>
             <div class="status-stack">
               <div class="vehicle-status"></div>
@@ -2100,7 +2101,7 @@
             const state = this._st(slot);
             return state && /^\d\d:\d\d/.test(state.state) ? state.state.slice(0, 5) : "";
           });
-          const between = times.every(Boolean) ? ` · ${times.join("–")}` : "";
+          const between = times.every(Boolean) ? `\n${times.join("–")}` : "";
           setText(
             sub,
             !available ? "Unavailable" : `${this._t(scheduleOn ? "On" : "Off")}${between}`
@@ -2210,7 +2211,7 @@
             !!location &&
             String(location.state) === "not_home";
           const street =
-            parked && !parked.zone && parked.place !== label
+            parked && !parked.zone && parked.place !== label && !this._addressInfo()
               ? String(parked.place).split(",")[0]
               : "";
           if (bodyEls.mapBadge) {

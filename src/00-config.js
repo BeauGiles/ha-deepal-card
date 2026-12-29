@@ -66,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.5";
+  const CARD_VERSION = "1.26.0";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -180,13 +180,19 @@
       show_charge_bar: "Show the charge bar",
       drive_animation: "In use animation",
       image: "Custom image URL (optional)",
+      top_image: "Overhead picture URL (optional)",
       map_path: "Location tap path (optional dashboard)",
       garage_entity: "Garage door (when home)",
     };
+    if (schema.name.startsWith("button_name|")) return "Name";
+    if (schema.name.startsWith("button_icon|")) return "Icon";
     return labels[schema.name] || schema.name;
   }
 
   function editorHelper(schema) {
+    if (schema.name === "top_image") {
+      return "A nose-up cutout of your car, used in the view from above.";
+    }
     if (schema.name === "status_details") {
       return "Turn off to show only the car, with the odometer underneath.";
     }
