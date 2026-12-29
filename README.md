@@ -4,6 +4,8 @@ Lovelace card that mirrors the official Deepal app **home** screen for use with 
 
 Shows state of charge + estimated range up top (tap either for more-info / history), a vehicle status line (Locked / Unlocked / open doors, etc.), Cosmic Yellow cutouts, vehicle controls, and optional bottom tiles (temperature, charge, location, or action shortcuts).
 
+It also has a [car status view](#car-status-view), [charging and climate pages](#charging-and-climate), the [parked address](#parked-location) and a [compact layout](#compact-layout).
+
 Examples use a car named **Cosmic**. Entity ids use `cosmic_s07` (Home Assistant’s slug for `cosmic-s07`).
 
 ![Cosmic charging](docs/images/charging.jpg)
@@ -26,10 +28,10 @@ Examples use a car named **Cosmic**. Entity ids use `cosmic_s07` (Home Assistant
 
 ```yaml
 type: custom:deepal-vehicle-card
-entity: sensor.cosmic_s07_estimated_range
+device: 0123456789abcdef0123456789abcdef   # pick the car in the visual editor; entity: still works
 show_title: true       # false hides the title completely
 name: Cosmic           # optional title text; blank uses the HA device name
-layout: wide           # optional; side-by-side on wide cards, stacks on phones / narrow columns
+layout: wide           # standard | wide (side by side; stacks on phones) | compact | status
 density: compact       # compact | comfortable (tighter padding / shorter card)
 font: modern           # system | rounded | condensed | modern | changan (or font_family: "…")
 controls:              # optional; up to 4 of the actions below
@@ -39,7 +41,7 @@ controls:              # optional; up to 4 of the actions below
   - lights
 show_controls_title: true   # “Vehicle control” heading above the buttons
 show_control_labels: false  # next-action labels under buttons (Unlock, ⬇️ Windows, …)
-confirm_actions: true       # double-tap confirm for lock / windows / boot / climate / wheel / seat / garage
+confirm_actions: true       # every command needs a second tap (− / + and times don't)
 show_range: true            # estimated range under SOC
 show_opening_status: true   # open doors / windows lines under the car
 show_alerts: true           # door / window / boot / tyre alert chips
@@ -55,15 +57,16 @@ paint: cosmic          # Cosmic Yellow cutouts (+ matching wash when background:
 angle: sidefront       # sidefront | side | sideback
 cycle_angle: true      # false locks the camera angle (no tap-to-cycle)
 background: auto       # auto = paint wash; soft = cool app gradient; or a studio colour
-charge_animation: sweep # sweep (left to right) | pulse (soft glow) | off
+show_charge_bar: true   # bar under the status while plugged in
+charge_animation: off   # behind the car: sweep | pulse | off (default off; sweep if the bar is off)
 drive_animation: side   # while In use: side (needs a side picture, e.g. paint: cosmic) | top | off
 body_color: "#9bbb2f"   # that car's colour; defaults to the paint, else silver
 # images: { top: /local/car-top.png }  # your own nose-up cutout for drive_animation: top
 ```
 
-`entity` can be **any** entity on your Deepal device. The card resolves siblings from the device registry. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Cosmic). Set `show_title: false` to hide it entirely.
+The visual editor saves `device:`. `entity:` also still works and can be **any** entity on your Deepal device. The card resolves siblings from the device registry, and hides whatever your car doesn’t report. With `show_title: true` (default), the top-left title uses `name:` if set, otherwise the Home Assistant device name (e.g. Cosmic). Set `show_title: false` to hide it entirely.
 
-When plugged in / charging, the header shows **current SOC → charge limit** (e.g. `73% → 90%`; the target disappears once the limit is reached), and the status under the car shows **Charging · 9.9 kW** when power is available.
+When plugged in / charging, a [charge bar](#charge-bar) shows the target (with it off, the header shows `73% → 90%` instead), and the status under the car shows **Charging · 9.9 kW** when power is available.
 
 In a **sections** dashboard the card fills the whole section (`grid_options.columns: full`), including double-width sections (`column_span: 2`). A plain `columns: 12` only fills half of those. `layout: wide` uses a side-by-side layout (car left, controls + tiles right) when the card is wide enough; on phones or narrow columns it automatically stacks like **standard**.
 
@@ -145,14 +148,68 @@ entities:
   any_door_open: binary_sensor.cosmic_s07_any_door
   trunk: binary_sensor.cosmic_s07_boot
   hood: binary_sensor.cosmic_s07_hood
-  charge_con_status: binary_sensor.cosmic_s07_charge_cable
+  charge_con_status: binary_sensor.cosmic_s07_charging_cable
   tire_low_pressure: binary_sensor.cosmic_s07_low_tyre_pressure
   warning_tpms: binary_sensor.cosmic_s07_tyre_pressure_warning_light
   warning_12v_battery: binary_sensor.cosmic_s07_12_v_battery_warning_light
-  connect_status: binary_sensor.cosmic_s07_online
+  connect_status: binary_sensor.cosmic_s07_vehicle_connected
   vehicle_status: sensor.cosmic_s07_vehicle_status
   power_status: sensor.cosmic_s07_power_status
   location: device_tracker.cosmic_s07_location
+```
+
+## Parked location
+
+With the integration's **Vehicle location** and **Look up parked address** options on, the card shows the street address with **Parked since …** under the tiles, including while the car is charging. The location tile names the street when the car is away from your zones. Tap the address to open `map_path`, or the tracker.
+
+| Option | Meaning |
+| --- | --- |
+| `keep_map: true` | The location tile stays a map while plugged in or at Home, instead of swapping to charge or garage |
+| `show_address: false` | Hide the address row |
+| `location_zones_only: true` | Show places only in your known zones; no map or street elsewhere |
+| `map_style: ha` | Home Assistant's own map in the location tile, in place of the OpenStreetMap picture |
+
+## Car status view
+
+`layout: status` is a card of the car from above (it can also be a button or a bottom tile: add `status` to `controls:` or `tiles:`): tyre pressures with low-tyre marks, open doors, windows, boot and bonnet, a padlock (tap twice to lock or unlock), the odometer, and whatever else your car reports (humidity, firmware, awake or asleep, when it was last seen if offline, refresh). A small button on the main card's picture also opens it. That button hides itself when status is already a control or tile; `show_status_button: true` or `false` overrides this.
+
+It draws a car in `body_color`. To use your own nose-up photo with a transparent background, set `images: { top: /local/car-top.png }`.
+
+## Charge bar
+
+While plugged in, a bar under the status shows the charge now, the target, the finish time and about how far the target will take you (worked out from the current range, so an estimate). Only the part still to charge moves, and only while charging. It also says when a charge timer is waiting to start, or that the car is ready to unplug. Tap it for the charging page. While it shows, the header drops its `→ 90%`. `show_charge_bar: false` turns it off.
+
+## Charging and climate
+
+On the temperature tile, the power button starts or stops climate (tap twice) and the rest of the tile opens the climate page. Press and hold the tile, or a `climate` button or tile, to open the page too. Tapping the charge tile opens the charging page.
+
+- **Charging:** finish time, AC or DC and power, charge limit, the charging schedule and its start and end times
+- **Climate:** on / off (tap twice), set temperature, driver and passenger seat heating and ventilation, steering wheel heating
+
+Each command shows whether it was sent or failed. Climate, limit, schedule and seat controls need remote commands set up in the integration.
+
+## Compact layout
+
+`layout: compact` is a short card: charge, range, side picture, a status line and a charge bar with the limit marked. `tap_action` sets what a tap does (default: more-info for the charge level).
+
+## Make it yours
+
+```yaml
+type: custom:deepal-vehicle-card
+device: 0123456789abcdef0123456789abcdef
+custom_buttons:          # under the tiles; scripts and scenes ask for a second tap
+  - script.open_the_gate
+  - entity: switch.garage_light
+    name: Light
+    icon: mdi:lightbulb
+custom_readings:
+  - sensor.cosmic_s07_cabin_humidity
+low_battery_warning: 20  # alert chip at or below this % while unplugged; 0 = off
+accent_color: "#ff8800"
+background_color: "#101418"
+labels:                  # change any wording: "what the card says": "what you want"
+  Locked: All locked up
+  Vehicle control: Controls
 ```
 
 ## Controls
@@ -162,26 +219,40 @@ entities:
 | Lock / doors | Tap twice to confirm lock / unlock |
 | Windows | One button toggles from state: open → raise, closed → lower (confirm) |
 | Boot | One button toggles open / close from boot state (confirm) |
-| Flash lights | Tap to flash (no confirm) |
-| Honk horn | Tap to honk (no confirm) |
-| Climate | Tap to toggle cabin climate on / off |
-| Steering wheel heating | Tap to toggle wheel heat on / off |
-| Driver seat heat | Optional control; toggles seat heat level 0 ↔ 2 |
+| Flash lights | Tap twice to flash |
+| Honk horn | Tap twice to honk |
+| Climate | Tap twice to toggle cabin climate |
+| Steering wheel heating | Tap twice to toggle wheel heat |
+| Driver seat heat | Optional control; tap twice to toggle seat heat level 0 ↔ 2 |
 | Hero image | Tap to cycle paint angles when more than one is available |
-| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked, and switched off for 15 minutes) → Locked. The In use animation also stops while a door, the boot or the bonnet is open, or the car is unlocked at 0 km/h, because the car can report In use for a while after stopping. With a Charge tile showing, the status doesn't repeat Plugged in; without one, it shows underneath when Unlocked/In use/Climate wins. Header shows `73% → 90%` while plugged/charging, until the limit is reached. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (default, left to right up to the current charge), **pulse** (the older glow), or **off**. It stops once charging is done. |
+| Status under car | Primary: Unlocked → **In use** → `Charging · 9.9 kW` → Plugged in → Climate on → **Asleep** (locked, and switched off for 15 minutes) → Locked. The In use animation also stops while a door, the boot or the bonnet is open, or the car is unlocked at 0 km/h, because the car can report In use for a while after stopping. With a Charge tile showing, the status doesn't repeat Plugged in; without one, it shows underneath when Unlocked/In use/Climate wins. With the charge bar off, the header shows `73% → 90%` while plugged/charging, until the limit is reached. Then separate lines for doors/boot and windows. Plugged/charging run `charge_animation` behind the car: **sweep** (left to right up to the current charge; the default only with the charge bar off), **pulse** (the older glow), or **off**. It stops once charging is done. |
 | Alert icons | Door / boot / tyre·TPMS / 12 V / other dash warnings (and windows after ~10 min open); door/boot alert immediately if the car is locked |
 | SOC / range (top left) | Tap to open the entity more-info dialog (history, etc.) |
-| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `seat` (max 4) |
+| Controls | Card editor (grouped) or `controls:` — `lock`, `windows`, `boot`, `lights`, `horn`, `climate`, `wheel`, `seat`, `status` (max 4) |
 | Bottom tiles | Card editor left/right/third dropdowns, or `tiles:` — info (`temperature`, `charge`, `location`, `garage`, `schedule`) or the same actions as controls. Max 2 when stacked; 3rd tile on wide only. Use `tiles: []` (or all **None**) for car + controls only |
 | Temperature tile | Cabin temp, with Climate on / off / Hot under it; power ring shows climate running; warm pulse when ≥34°C and off |
 | Charge tile | **Charging:** line reads **Finish at 1:49 pm**; the ring shows that clock time with caption **finish**. kW stays on the status under the car · **Plugged:** Plugged in / Scheduled / **Done** (at the charge limit, or when the car says it’s complete) + limit in ring · **Unplugged:** Unplugged + charge limit (or plug icon) |
-| Schedule tile | Toggle charging schedule on/off |
+| Charge timer tile (`schedule`) | Shows the charging times; tap twice to turn the timer on / off |
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
 | Garage tile | Open/close a `cover.*` door (tap twice to confirm); auto-swaps in for the map when Home if `garage_entity` is set |
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
 | Font | `font: system\|rounded\|condensed\|modern\|changan` or `font_family:` for a custom stack. `changan` needs [your own font files](#changan-uni-font) |
 
-The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, and **Bottom tiles**.
+The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, **Bottom tiles**, **Parked location** and **Extras**. `labels:` and names or icons for your own buttons are YAML only.
+
+## Development
+
+The card is written in `src/` and joined into `deepal-vehicle-card.js` (and its copy in `dist/`):
+
+```bash
+node scripts/build.mjs
+```
+
+```bash
+node --test test/
+```
+
+To see every view with a pretend car, serve this folder (`python3 -m http.server`) and open `/gallery/index.html`.
 
 ## Changan Uni font
 
