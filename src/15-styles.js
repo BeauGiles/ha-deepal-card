@@ -1404,7 +1404,7 @@
 
     /* The charge bar carries the detail, so its label steps back. */
     .vehicle-status.beside-bar {
-      font-size: 15px;
+      font-size: 17px;
     }
 
     .vehicle-status:empty {

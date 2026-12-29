@@ -46,7 +46,7 @@
     @media (prefers-reduced-motion: reduce) { .charge-bar .moving::after { display: none; } }
     .charge-bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--deepal-text); }
     .charge-bar .ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 6px;
-      font-size: 14px; color: var(--deepal-subtext); }
+      font-size: 16px; color: var(--deepal-subtext); }
     .tile, .ctrl-btn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
     .power-ring.armed { outline: 2px solid var(--deepal-accent); outline-offset: 2px; }
     .fuel-line { font-size: 14px; color: var(--deepal-subtext); }

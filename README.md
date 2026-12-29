@@ -179,7 +179,7 @@ It draws a car in `body_color`. To use your own nose-up photo with a transparent
 
 ## Charge bar
 
-While plugged in, a bar under the status shows the charge now, the target, the finish time and about how far the target will take you (worked out from the current range, so an estimate). Only the part still to charge moves, and only while charging. It also says when a charge timer is waiting to start, or that the car is ready to unplug. Tap it for the charging page. While it shows, the header drops its `→ 90%`. `show_charge_bar: false` turns it off.
+While plugged in, a bar under the status shows the charge now, the target and the finish time. Only the part still to charge moves, and only while charging. It also says when a charge timer is waiting to start, or that the car is ready to unplug. Tap it for the charging page. While it shows, the header drops its `→ 90%`. `show_charge_bar: false` turns it off.
 
 ## Charging and climate
 
