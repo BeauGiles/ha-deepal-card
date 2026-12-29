@@ -65,7 +65,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.1";
+  const CARD_VERSION = "1.25.2";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -1711,6 +1711,8 @@
       color: var(--deepal-text);
     }
 
+    :host([data-density="compact"]) .soc-hero-unit { font-size: 18px; }
+
     .soc-hero-unit {
       font-size: 0.45em;
       font-weight: 500;
@@ -1747,7 +1749,7 @@
 
     .range-line {
       margin-top: 2px;
-      font-size: 16px;
+      font-size: 18px;
       font-weight: 500;
       color: var(--deepal-subtext);
       display: flex;
@@ -1756,12 +1758,12 @@
     }
 
     .range-bolt {
-      font-size: 0.95em;
+      font-size: 1em;
       opacity: 0.9;
     }
 
     .range-unit {
-      font-size: 0.95em;
+      font-size: 1em;
       font-weight: 500;
     }
 
@@ -2270,6 +2272,11 @@
       line-height: 1.25;
     }
 
+    /* The charge bar carries the detail, so its label steps back. */
+    .vehicle-status.beside-bar {
+      font-size: 15px;
+    }
+
     .vehicle-status:empty {
       display: none;
     }
@@ -2280,7 +2287,7 @@
 
     .last-updated {
       margin-top: 4px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
       letter-spacing: 0.01em;
       color: var(--deepal-muted);
@@ -2402,7 +2409,7 @@
 
     .ctrl-label {
       display: none;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 600;
       line-height: 1.15;
       letter-spacing: 0.01em;
@@ -2552,7 +2559,7 @@
     }
 
     :host([data-density="compact"]) .soc-hero {
-      font-size: 40px;
+      font-size: 44px;
     }
 
     :host([data-density="compact"]) .hero > img {
@@ -2578,13 +2585,13 @@
     }
 
     .tile-title {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 600;
     }
 
     .tile-sub {
       margin-top: 4px;
-      font-size: 13px;
+      font-size: 14px;
       color: var(--deepal-subtext);
     }
 
@@ -2811,7 +2818,7 @@
       text-align: left; cursor: pointer; box-sizing: border-box; }
     .address-row[hidden], .extras[hidden] { display: none; }
     .address-row ha-icon { flex: none; color: var(--deepal-subtext); }
-    .address-row .place { font-weight: 600; font-size: 14px; }
+    .address-row .place { font-weight: 600; font-size: 15px; }
     .address-row .since, .sub { font-size: 12px; color: var(--deepal-subtext); }
     .extras { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .chip { display: inline-flex; gap: 6px; align-items: center; padding: 8px 12px; border: 1px solid var(--deepal-border);
@@ -2847,7 +2854,7 @@
     @media (prefers-reduced-motion: reduce) { .charge-bar .moving::after { display: none; } }
     .charge-bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--deepal-text); }
     .charge-bar .ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 6px;
-      font-size: 12px; color: var(--deepal-subtext); }
+      font-size: 14px; color: var(--deepal-subtext); }
     .tile, .ctrl-btn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
     .power-ring.armed { outline: 2px solid var(--deepal-accent); outline-offset: 2px; }
     .fuel-line { font-size: 14px; color: var(--deepal-subtext); }
@@ -5789,6 +5796,10 @@
           "attention",
           !!vehicleStatus.attention
         );
+        this._els.vehicleStatus.classList.toggle(
+          "beside-bar",
+          barShown && (vehicleStatus.kind === "charging" || vehicleStatus.kind === "plugged")
+        );
       }
       // Unlocked / In use / Climate win over plug state in the primary line —
       // keep plug/charge visible underneath so it still "updates".
@@ -6489,7 +6500,8 @@
       const range = this._st("range");
       const km = range ? Number(range.state) : NaN;
       const unit = (range && range.attributes.unit_of_measurement) || "km";
-      const left = [`${Math.round(now)}%`, this._value("range")].filter(Boolean).join(" · ");
+      // The range is already at the top of the card.
+      const left = `${Math.round(now)}%`;
       const goal = target == null ? "" : `${Math.round(target)}%`;
       const about =
         target != null && now > 0 && Number.isFinite(km) && showRange(this._config)

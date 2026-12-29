@@ -841,6 +841,8 @@
       color: var(--deepal-text);
     }
 
+    :host([data-density="compact"]) .soc-hero-unit { font-size: 18px; }
+
     .soc-hero-unit {
       font-size: 0.45em;
       font-weight: 500;
@@ -877,7 +879,7 @@
 
     .range-line {
       margin-top: 2px;
-      font-size: 16px;
+      font-size: 18px;
       font-weight: 500;
       color: var(--deepal-subtext);
       display: flex;
@@ -886,12 +888,12 @@
     }
 
     .range-bolt {
-      font-size: 0.95em;
+      font-size: 1em;
       opacity: 0.9;
     }
 
     .range-unit {
-      font-size: 0.95em;
+      font-size: 1em;
       font-weight: 500;
     }
 
@@ -1400,6 +1402,11 @@
       line-height: 1.25;
     }
 
+    /* The charge bar carries the detail, so its label steps back. */
+    .vehicle-status.beside-bar {
+      font-size: 15px;
+    }
+
     .vehicle-status:empty {
       display: none;
     }
@@ -1410,7 +1417,7 @@
 
     .last-updated {
       margin-top: 4px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
       letter-spacing: 0.01em;
       color: var(--deepal-muted);
@@ -1532,7 +1539,7 @@
 
     .ctrl-label {
       display: none;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 600;
       line-height: 1.15;
       letter-spacing: 0.01em;
@@ -1682,7 +1689,7 @@
     }
 
     :host([data-density="compact"]) .soc-hero {
-      font-size: 40px;
+      font-size: 44px;
     }
 
     :host([data-density="compact"]) .hero > img {
@@ -1708,13 +1715,13 @@
     }
 
     .tile-title {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 600;
     }
 
     .tile-sub {
       margin-top: 4px;
-      font-size: 13px;
+      font-size: 14px;
       color: var(--deepal-subtext);
     }
 

@@ -124,7 +124,8 @@
       const range = this._st("range");
       const km = range ? Number(range.state) : NaN;
       const unit = (range && range.attributes.unit_of_measurement) || "km";
-      const left = [`${Math.round(now)}%`, this._value("range")].filter(Boolean).join(" · ");
+      // The range is already at the top of the card.
+      const left = `${Math.round(now)}%`;
       const goal = target == null ? "" : `${Math.round(target)}%`;
       const about =
         target != null && now > 0 && Number.isFinite(km) && showRange(this._config)
