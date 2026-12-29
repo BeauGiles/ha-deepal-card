@@ -194,6 +194,10 @@ Each command shows whether it was sent or failed. Climate, limit, schedule and s
 
 `layout: compact` is a short card: the name with charge and range beside it, the side picture, a charge bar with the limit marked and one status line (for example “Unlocked, 3 doors and 1 window open”). `tap_action` sets what a tap does (default: more-info for the charge level).
 
+## The editor
+
+The visual editor shows the car, layout, title and paint, then only the options the chosen layout uses, in closed sections. Anything else set in YAML is kept.
+
 ## Make it yours
 
 ```yaml

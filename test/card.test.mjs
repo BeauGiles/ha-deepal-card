@@ -14,7 +14,7 @@ const source = readdirSync(at("src"))
   .replace("(() => {", "");
 const card = new Function(`${source}
 return { chargeAnimation, statusButtonShown, parseControls, parseTiles, resolveActiveTiles, parkedInfo, translate, offlineSince, awakeSaysAsleep, stepNumber, nextLevel,
-  customItems, customService, isMoving, deriveVehicleStatus, isOldAddress, anchorDeviceId, carAnchor, formatChargingStatus, layoutMode, esc };`)();
+  customItems, customService, editorSchema, isMoving, deriveVehicleStatus, isOldAddress, anchorDeviceId, carAnchor, formatChargingStatus, layoutMode, esc };`)();
 
 const state = (value, attributes = {}) => ({ state: value, attributes });
 const hass = { locale: { language: "en-AU", time_format: "12" } };
@@ -147,4 +147,17 @@ test("the last parking spot isn't shown once the car has driven off it", () => {
   assert.equal(card.isOldAddress(address(new Date().toISOString()), state("On")), false);
   // Integrations without the time keep showing the address.
   assert.equal(card.isOldAddress(state("25 Martin Place, Sydney"), state("On")), false);
+});
+
+test("the editor only shows what the layout uses", () => {
+  const full = ["device", "layout", "name", "paint", "status_details", "tap_action", "show_address",
+    "tile_left", "tile_extra", "control_1", "theme"].map((name) => ({ name }));
+  full.push({ name: "section_button_0", schema: [{ name: "button_name|switch.a" }] });
+  const names = (list) => list.flatMap((item) => (item.schema ? names(item.schema) : [item.name]));
+  assert.deepEqual(names(card.editorSchema(full, "status")), ["device", "layout", "name", "paint", "status_details", "theme"]);
+  assert.ok(names(card.editorSchema(full, "compact")).includes("tap_action"));
+  const wide = names(card.editorSchema(full, "wide"));
+  for (const name of ["tile_extra", "control_1", "show_address", "button_name|switch.a"]) assert.ok(wide.includes(name), name);
+  assert.ok(!wide.includes("status_details") && !wide.includes("tap_action"));
+  assert.ok(!names(card.editorSchema(full, "standard")).includes("tile_extra"));
 });
