@@ -117,3 +117,10 @@ test("the background stays still while the charge bar shows", () => {
 test("state text can't inject markup", () => {
   assert.equal(card.esc('<img src=x onerror="1">'), "&lt;img src=x onerror=&quot;1&quot;&gt;");
 });
+
+test("the font matches the dashboard unless another is picked", () => {
+  const built = readFileSync(at("deepal-vehicle-card.js"), "utf8");
+  assert.match(built, /dashboard: "inherit"/);
+  assert.match(built, /config\.font \|\| "dashboard"/);
+  assert.match(built, /label: "Match dashboard"/);
+});

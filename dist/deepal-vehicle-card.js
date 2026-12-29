@@ -8,7 +8,7 @@
  *   name: Cosmic                           # optional title text (blank = HA device name)
  *   layout: standard | wide | compact | status  # default wide = side-by-side; stacks when narrow
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
- *   font: system | rounded | condensed | modern | changan
+ *   font: dashboard (default, match the dashboard) | system | rounded | condensed | modern | changan
  *     changan needs your own font files in /config/www/fonts/changan/ (see README)
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|seat|status
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
@@ -65,7 +65,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.0";
+  const CARD_VERSION = "1.25.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -120,6 +120,7 @@
 
   /** Newer options: what they are when left out of the config. */
   const EDITOR_DEFAULTS = {
+    font: "dashboard",
     keep_map: false,
     show_charge_bar: true,
     show_address: true,
@@ -514,6 +515,8 @@
     status: { title: "Car status", short: "Status", icon: "mdi:car-info" },
   };
   const FONT_PRESETS = {
+    // The default: whatever font the dashboard around the card uses.
+    dashboard: "inherit",
     system:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     rounded:
@@ -3787,14 +3790,14 @@
   }
 
   function resolveFontFamily(config) {
-    if (!config) return FONT_PRESETS.system;
+    if (!config) return FONT_PRESETS.dashboard;
     if (typeof config.font_family === "string" && config.font_family.trim()) {
       return config.font_family.trim();
     }
-    const key = String(config.font || "system")
+    const key = String(config.font || "dashboard")
       .trim()
       .toLowerCase();
-    return FONT_PRESETS[key] || FONT_PRESETS.system;
+    return FONT_PRESETS[key] || FONT_PRESETS.dashboard;
   }
 
   /** Deepal tracker sets attributes.location_switch from the car's privacy switch. */
@@ -4161,7 +4164,7 @@
         name: "",
         layout: "wide",
         density: "compact",
-        font: "system",
+        font: "dashboard",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
@@ -4186,7 +4189,7 @@
         name: "",
         layout: "wide",
         density: "compact",
-        font: "system",
+        font: "dashboard",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
@@ -7003,7 +7006,7 @@
         name: "",
         layout: "wide",
         density: "compact",
-        font: "system",
+        font: "dashboard",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
@@ -7123,7 +7126,7 @@
           layoutMode(this._config) ||
           (this._config.layout === "wide" || this._config.wide ? "wide" : "standard"),
         density: densityMode(this._config),
-        font: this._config.font || "system",
+        font: this._config.font || "dashboard",
         tile_left:
           configuredTiles && configuredTiles.length === 0
             ? ""
@@ -7195,6 +7198,22 @@
                     { value: "auto", label: "Auto (match Home Assistant)" },
                     { value: "light", label: "Light" },
                     { value: "dark", label: "Dark" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "font",
+              selector: {
+                select: {
+                  options: [
+                    { value: "dashboard", label: "Match dashboard" },
+                    { value: "system", label: "System" },
+                    { value: "modern", label: "Modern" },
+                    { value: "rounded", label: "Rounded" },
+                    { value: "condensed", label: "Condensed" },
+                    { value: "changan", label: "Changan Uni (your own files)" },
                   ],
                   mode: "dropdown",
                 },
@@ -7333,21 +7352,6 @@
                   options: [
                     { value: "comfortable", label: "Comfortable" },
                     { value: "compact", label: "Compact" },
-                  ],
-                  mode: "dropdown",
-                },
-              },
-            },
-            {
-              name: "font",
-              selector: {
-                select: {
-                  options: [
-                    { value: "system", label: "System" },
-                    { value: "modern", label: "Modern" },
-                    { value: "rounded", label: "Rounded" },
-                    { value: "condensed", label: "Condensed" },
-                    { value: "changan", label: "Changan Uni (your own files)" },
                   ],
                   mode: "dropdown",
                 },

@@ -8,7 +8,7 @@
  *   name: Cosmic                           # optional title text (blank = HA device name)
  *   layout: standard | wide | compact | status  # default wide = side-by-side; stacks when narrow
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
- *   font: system | rounded | condensed | modern | changan
+ *   font: dashboard (default, match the dashboard) | system | rounded | condensed | modern | changan
  *     changan needs your own font files in /config/www/fonts/changan/ (see README)
  *   controls: [lock, windows, boot, lights]  # up to 4 of: lock|windows|boot|lights|horn|climate|wheel|seat|status
  *   show_controls_title: true|false          # "Vehicle control" heading above the buttons
@@ -65,7 +65,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.0";
+  const CARD_VERSION = "1.25.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -120,6 +120,7 @@
 
   /** Newer options: what they are when left out of the config. */
   const EDITOR_DEFAULTS = {
+    font: "dashboard",
     keep_map: false,
     show_charge_bar: true,
     show_address: true,

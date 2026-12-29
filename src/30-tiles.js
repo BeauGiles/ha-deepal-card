@@ -197,14 +197,14 @@
   }
 
   function resolveFontFamily(config) {
-    if (!config) return FONT_PRESETS.system;
+    if (!config) return FONT_PRESETS.dashboard;
     if (typeof config.font_family === "string" && config.font_family.trim()) {
       return config.font_family.trim();
     }
-    const key = String(config.font || "system")
+    const key = String(config.font || "dashboard")
       .trim()
       .toLowerCase();
-    return FONT_PRESETS[key] || FONT_PRESETS.system;
+    return FONT_PRESETS[key] || FONT_PRESETS.dashboard;
   }
 
   /** Deepal tracker sets attributes.location_switch from the car's privacy switch. */
