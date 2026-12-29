@@ -95,6 +95,10 @@ export const SCENARIOS = {
   },
 };
 
+// Home Assistant names read like "Cabin humidity", not like the entity id.
+const friendlyName = (name) =>
+  name === "humidity" ? "Cabin humidity" : (name[0].toUpperCase() + name.slice(1)).replaceAll("_", " ");
+
 export function mockHass(scenario = "parked", { dark = true, onCall } = {}) {
   const states = {};
   const entities = {};
@@ -106,7 +110,7 @@ export function mockHass(scenario = "parked", { dark = true, onCall } = {}) {
     states[id] = {
       entity_id: id,
       state: value ?? state,
-      attributes: { friendly_name: name, ...(attributes || {}), ...(attrs || {}) },
+      attributes: { friendly_name: friendlyName(name), ...(attributes || {}), ...(attrs || {}) },
       last_changed: hoursAgo(0.5),
       last_updated: hoursAgo(0.1),
     };

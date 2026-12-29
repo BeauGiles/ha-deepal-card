@@ -191,6 +191,8 @@
     status: { title: "Car status", short: "Status", icon: "mdi:car-info" },
   };
   const FONT_PRESETS = {
+    // The default: whatever font the dashboard around the card uses.
+    dashboard: "inherit",
     system:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     rounded:

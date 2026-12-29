@@ -33,7 +33,7 @@ show_title: true       # false hides the title completely
 name: Cosmic           # optional title text; blank uses the HA device name
 layout: wide           # standard | wide (side by side; stacks on phones) | compact | status
 density: compact       # compact | comfortable (tighter padding / shorter card)
-font: modern           # system | rounded | condensed | modern | changan (or font_family: "…")
+font: modern           # dashboard (default) | system | rounded | condensed | modern | changan (or font_family: "…")
 controls:              # optional; up to 4 of the actions below
   - lock
   - windows
@@ -236,7 +236,7 @@ labels:                  # change any wording: "what the card says": "what you w
 | Location tile | Full-bleed map preview + pin; tap opens tracker more-info or `map_path` |
 | Garage tile | Open/close a `cover.*` door (tap twice to confirm); auto-swaps in for the map when Home if `garage_entity` is set |
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
-| Font | `font: system\|rounded\|condensed\|modern\|changan` or `font_family:` for a custom stack. `changan` needs [your own font files](#changan-uni-font) |
+| Font | Under **Appearance**. **Match dashboard** (`font: dashboard`, the default) follows your theme's font; or `system\|rounded\|condensed\|modern\|changan`, or `font_family:` for a custom stack. `changan` needs [your own font files](#changan-uni-font) |
 
 The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, **Bottom tiles**, **Parked location** and **Extras**. `labels:` and names or icons for your own buttons are YAML only.
 

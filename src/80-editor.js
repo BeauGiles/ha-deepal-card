@@ -10,7 +10,7 @@
         name: "",
         layout: "wide",
         density: "compact",
-        font: "system",
+        font: "dashboard",
         controls: [...DEFAULT_CONTROLS],
         tiles: [...DEFAULT_TILES],
         theme: "auto",
@@ -130,7 +130,7 @@
           layoutMode(this._config) ||
           (this._config.layout === "wide" || this._config.wide ? "wide" : "standard"),
         density: densityMode(this._config),
-        font: this._config.font || "system",
+        font: this._config.font || "dashboard",
         tile_left:
           configuredTiles && configuredTiles.length === 0
             ? ""
@@ -202,6 +202,22 @@
                     { value: "auto", label: "Auto (match Home Assistant)" },
                     { value: "light", label: "Light" },
                     { value: "dark", label: "Dark" },
+                  ],
+                  mode: "dropdown",
+                },
+              },
+            },
+            {
+              name: "font",
+              selector: {
+                select: {
+                  options: [
+                    { value: "dashboard", label: "Match dashboard" },
+                    { value: "system", label: "System" },
+                    { value: "modern", label: "Modern" },
+                    { value: "rounded", label: "Rounded" },
+                    { value: "condensed", label: "Condensed" },
+                    { value: "changan", label: "Changan Uni (your own files)" },
                   ],
                   mode: "dropdown",
                 },
@@ -340,21 +356,6 @@
                   options: [
                     { value: "comfortable", label: "Comfortable" },
                     { value: "compact", label: "Compact" },
-                  ],
-                  mode: "dropdown",
-                },
-              },
-            },
-            {
-              name: "font",
-              selector: {
-                select: {
-                  options: [
-                    { value: "system", label: "System" },
-                    { value: "modern", label: "Modern" },
-                    { value: "rounded", label: "Rounded" },
-                    { value: "condensed", label: "Condensed" },
-                    { value: "changan", label: "Changan Uni (your own files)" },
                   ],
                   mode: "dropdown",
                 },
