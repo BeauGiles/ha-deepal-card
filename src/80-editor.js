@@ -133,6 +133,8 @@
             tiles: nextTiles,
           });
           fireEvent(this, "config-changed", { config: this._config });
+          // Each layout has its own fields.
+          if (value.layout !== this._shown.layout) this._render();
         });
         this._form.computeLabel = editorLabel;
         this._form.computeHelper = editorHelper;
@@ -218,7 +220,7 @@
           .filter((field) => !hidden.has(field.name))
           .map((field) => (field.schema ? { ...field, schema: visible(field.schema) } : field));
       this._form.data = this._shown;
-      this._form.schema = visible([
+      this._form.schema = editorSchema(visible([
         {
           name: "device",
           required: true,
@@ -590,7 +592,7 @@
             { name: "tap_action", selector: { ui_action: {} } },
           ],
         },
-      ]);
+      ]), this._shown.layout);
     }
   }
 

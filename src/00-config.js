@@ -66,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.26.0";
+  const CARD_VERSION = "1.26.1";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -135,6 +135,53 @@
     background_color: "",
     tap_action: null,
   };
+
+  /**
+   * The editor's form for one layout, made from all the fields that can do something: only what
+   * that layout uses, with the car, layout, title and paint on top and the rest in closed sections.
+   */
+  function editorSchema(full, layout) {
+    const fields = {};
+    const buttonNames = [];
+    const collect = (list) => {
+      for (const item of list) {
+        if (item.name.startsWith("section_button_")) buttonNames.push(item);
+        else if (item.schema) collect(item.schema);
+        else fields[item.name] = item;
+      }
+    };
+    collect(full);
+    const pick = (names) => names.map((name) => fields[name]).filter(Boolean);
+    const section = (name, title, icon, schema) => ({ type: "expandable", name, flatten: true, title, icon, schema });
+    const grid = (name, names) => ({ type: "grid", name, flatten: true, schema: pick(names) });
+    const look = (more) =>
+      section("section_appearance", "Look", "mdi:palette-outline",
+        pick(["show_title", "theme", "font", "background", "accent_color", "background_color", ...more]));
+    const top = pick(["device", "layout", "name", "paint"]);
+
+    if (layout === "status") return [...top, ...pick(["status_details"]), look(["top_image"])];
+    if (layout === "compact") {
+      return [...top, look(["image"]),
+        section("section_extras", "Extras", "mdi:puzzle-outline",
+          pick(["low_battery_warning", "location_zones_only", "tap_action"]))];
+    }
+    const tiles = layout === "wide" ? ["tile_left", "tile_right", "tile_extra"] : ["tile_left", "tile_right"];
+    return [...top,
+      look(["density", "angle", "cycle_angle", "image", "top_image"]),
+      section("section_layout", "Under the car", "mdi:car-info",
+        pick(["show_range", "show_opening_status", "show_alerts", "show_last_updated", "show_charge_bar",
+          "charge_animation", "drive_animation", "low_battery_warning", "custom_readings"])),
+      section("section_controls", "Buttons", "mdi:car-key", [
+        grid("controls_grid", ["control_1", "control_2", "control_3", "control_4"]),
+        ...pick(["show_controls_title", "show_control_labels", "confirm_actions", "show_status_button",
+          "custom_buttons"]),
+        ...buttonNames,
+      ]),
+      section("section_tiles", "Bottom tiles", "mdi:view-grid-outline",
+        [grid("tiles_grid", tiles), ...pick(["garage_entity"])]),
+      section("section_location", "Parked location", "mdi:map-marker",
+        pick(["keep_map", "show_address", "location_zones_only", "map_style", "map_path"]))];
+  }
 
   function editorLabel(schema) {
     const labels = {
