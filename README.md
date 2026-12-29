@@ -192,7 +192,7 @@ Each command shows whether it was sent or failed. Climate, limit, schedule and s
 
 ## Compact layout
 
-`layout: compact` is a short card: charge, range, side picture, a status line and a charge bar with the limit marked. `tap_action` sets what a tap does (default: more-info for the charge level).
+`layout: compact` is a short card: the name with charge and range beside it, the side picture, a charge bar with the limit marked and one status line (for example “Unlocked, 3 doors and 1 window open”). `tap_action` sets what a tap does (default: more-info for the charge level).
 
 ## Make it yours
 
@@ -240,7 +240,7 @@ labels:                  # change any wording: "what the card says": "what you w
 | Action tiles | Same as vehicle controls (state-aware icons / labels) |
 | Font | Under **Appearance**. **Match dashboard** (`font: dashboard`, the default) follows your theme's font; or `system\|rounded\|condensed\|modern\|changan`, or `font_family:` for a custom stack. `changan` needs [your own font files](#changan-uni-font) |
 
-The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, **Bottom tiles**, **Parked location** and **Extras**. `labels:` and names or icons for your own buttons are YAML only.
+The visual editor groups options into **Appearance**, **Layout**, **Vehicle controls**, **Bottom tiles**, **Parked location** and **Extras**. Your own buttons can be given names and icons there; `labels:` and names or icons for your own readings are YAML only. Map and charging animation settings only show when they can do something.
 
 ## Development
 

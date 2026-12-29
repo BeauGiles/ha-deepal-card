@@ -418,14 +418,35 @@
   }
 
   function formatOpeningGroup(items, { locked, doorLike }) {
-    if (!items.length) return { text: "", attention: false };
+    const labels = items.map((item) => item.label);
+    if (!items.length) return { text: "", attention: false, labels };
     const first = items[0].label;
     const more = items.length - 1;
     const text = more > 0 ? `${first} + ${more} more` : first;
     const attention = items.some((item) =>
       openingWarns(item.state, { locked, doorLike })
     );
-    return { text, attention };
+    return { text, attention, labels };
+  }
+
+  /** Everything open, in one phrase: a single opening by name, more by count. */
+  function summariseOpenings(labels, t) {
+    if (!labels.length) return "";
+    if (labels.length === 1) return t(labels[0]);
+    const parts = [];
+    const count = (test, one, many) => {
+      const found = labels.filter(test);
+      if (!found.length) return;
+      // The all-doors and all-windows sensors don't say how many.
+      if (found[0] === "Door Open" || found[0] === "Window Open") parts.push(t(`a ${one}`));
+      else parts.push(`${found.length} ${t(found.length > 1 ? many : one)}`);
+    };
+    count((label) => label.endsWith("Door Open"), "door", "doors");
+    if (labels.includes("Boot Open")) parts.push(t("boot"));
+    if (labels.includes("Bonnet Open")) parts.push(t("bonnet"));
+    count((label) => label.endsWith("Window Open"), "window", "windows");
+    const last = parts.pop();
+    return `${parts.length ? `${parts.join(", ")} ${t("and")} ` : ""}${last} ${t("open")}`;
   }
 
   /**
@@ -677,25 +698,24 @@
       };
     }
 
-    if (plugged) {
-      if (limitPct != null) {
-        return {
-          fill,
-          text: `${limitPct}%`,
-          caption: "limit",
-          icon: null,
-          bolt: false,
-          compact: false,
-        };
-      }
+    // Idle: the number matches the ring, with the limit beneath.
+    if (socPct != null && (plugged || limitPct != null)) {
       return {
         fill,
-        text: socPct != null ? `${Math.round(socPct)}%` : "—",
-        caption: "",
+        text: `${Math.round(socPct)}%`,
+        caption: limitPct != null ? `max ${limitPct}%` : "",
         icon: null,
         bolt: false,
         compact: false,
       };
     }
+    return {
+      fill,
+      text: "",
+      caption: "",
+      icon: "mdi:power-plug-off",
+      bolt: false,
+      compact: false,
+    };
+  }
 
-    // Unplugged: useful idle fact is charge limit; else a plug icon.

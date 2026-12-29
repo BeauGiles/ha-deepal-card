@@ -16,7 +16,10 @@
     .chip.on { border-color: var(--deepal-accent); color: var(--deepal-accent); }
     .chip.armed, .round.armed, .levels button.armed { outline: 2px solid var(--deepal-accent); }
     .chip:disabled { opacity: 0.45; cursor: default; }
-    .status-button { position: absolute; right: 8px; bottom: 6px; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
+    .chip.stat { border-color: transparent; background: none; padding: 4px 6px; color: var(--deepal-subtext); }
+    .chip.stat b { color: var(--deepal-text); font-weight: 600; }
+    .tile.tile-schedule .tile-sub { white-space: pre-line; }
+    .status-button { position: absolute; right: 0; top: 0; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
       border: 1px solid var(--deepal-border); background: var(--deepal-btn-bg); color: var(--deepal-text); cursor: pointer; padding: 0; }
     .status-button[hidden] { display: none; }
     .map-credit { position: absolute; right: 4px; top: 2px; z-index: 3; font-size: 7px; line-height: 1.4; padding: 0 3px;
@@ -103,11 +106,13 @@
       background: var(--deepal-btn-bg); color: var(--deepal-text); font-size: 23px; cursor: pointer; }
     input[type="time"] { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--deepal-border);
       background: var(--deepal-btn-bg); color: var(--deepal-text); }
-    .compact { display: grid; grid-template-columns: 1fr 45%; gap: 4px 12px; align-items: center; cursor: pointer; }
-    .compact img { width: 100%; max-height: 90px; object-fit: contain; }
-    .compact .bar { grid-column: 1 / -1; position: relative; height: 6px; border-radius: 3px; background: var(--deepal-ring-track); }
+    .compact { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; cursor: pointer; }
+    .compact .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .compact .figures { margin-left: auto; white-space: nowrap; font-size: 22px; font-weight: 600; }
+    .compact img { width: 100%; max-height: 120px; object-fit: contain; }
+    .compact .bar { position: relative; height: 6px; border-radius: 3px; background: var(--deepal-ring-track); }
     .compact .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--deepal-battery); }
     .compact .fill.low { background: #ef8d00; }
     .compact .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--deepal-text); }
-    .compact .line { grid-column: 1 / -1; font-size: 13px; color: var(--deepal-subtext); }
+    .compact .line { font-size: 15px; color: var(--deepal-subtext); }
   `;

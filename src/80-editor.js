@@ -70,6 +70,9 @@
           delete value.controls_grid;
           delete value.section_location;
           delete value.section_extras;
+          for (const key of Object.keys(value)) {
+            if (key.startsWith("section_button_")) delete value[key];
+          }
           // A picked device takes over from entity:, but only once it's a different car.
           if (value.device) {
             if (value.device === anchorDeviceId(this._hass, this._config.entity)) delete value.device;
@@ -92,12 +95,35 @@
               delete this._config[key];
             }
           }
+          if ("top_image" in this._shown) {
+            const top = (value.top_image || "").trim();
+            delete value.top_image;
+            if (top !== this._shown.top_image) {
+              const images = { ...this._config.images };
+              if (top) images.top = top;
+              else delete images.top;
+              if (Object.keys(images).length) value.images = images;
+              else delete this._config.images;
+            }
+          }
+          // Names and icons typed for your own buttons.
+          const edits = {};
+          for (const key of Object.keys(this._shown)) {
+            const match = /^button_(name|icon)\|(.+)$/.exec(key);
+            if (!match) continue;
+            const [, field, id] = match;
+            (edits[id] = edits[id] || {})[field] = value[key] || "";
+            delete value[key];
+          }
           for (const key of ["custom_buttons", "custom_readings"]) {
             if (!value[key]) continue;
             const before = customItems(this._config[key]);
             value[key] = value[key].map((id) => {
               const item = before.find((entry) => entry.entity === id);
-              return item && (item.name || item.icon) ? item : id;
+              const next = { ...item, entity: id, ...(key === "custom_buttons" ? edits[id] : null) };
+              if (!next.name) delete next.name;
+              if (!next.icon) delete next.icon;
+              return next.name || next.icon ? next : id;
             });
           }
           this._config = withFullGridOptions({
@@ -157,6 +183,13 @@
         charge_animation: chargeAnimation(this._config),
         drive_animation: driveAnimation(this._config),
         image: this._config.image || "",
+        top_image: (this._config.images && this._config.images.top) || "",
+        ...Object.fromEntries(
+          customItems(this._config.custom_buttons).flatMap((item) => [
+            [`button_name|${item.entity}`, item.name || ""],
+            [`button_icon|${item.entity}`, item.icon || ""],
+          ])
+        ),
         map_path:
           this._config.map_path ||
           this._config.location_path ||
@@ -173,8 +206,19 @@
         custom_buttons: customItems(this._config.custom_buttons).map((item) => item.entity),
         custom_readings: customItems(this._config.custom_readings).map((item) => item.entity),
       };
+      // Settings that can't do anything with this setup stay out of the way.
+      const hasMap = !layoutMode(this._config) && tiles.includes("location");
+      const hidden = new Set();
+      if (!hasMap) ["keep_map", "map_style"].forEach((name) => hidden.add(name));
+      // The address row also follows the tap path; compact and status have neither.
+      if (layoutMode(this._config) || (!hasMap && !configFlag(this._config, "show_address", true))) hidden.add("map_path");
+      if (chargeBarShown(this._config) && chargeAnimation(this._config) === "off") hidden.add("charge_animation");
+      const visible = (fields) =>
+        fields
+          .filter((field) => !hidden.has(field.name))
+          .map((field) => (field.schema ? { ...field, schema: visible(field.schema) } : field));
       this._form.data = this._shown;
-      this._form.schema = [
+      this._form.schema = visible([
         {
           name: "device",
           required: true,
@@ -321,6 +365,7 @@
               name: "image",
               selector: { text: {} },
             },
+            { name: "top_image", selector: { text: {} } },
           ],
         },
         {
@@ -526,13 +571,26 @@
             },
             // YAML items with their own name or icon would be lost by picking here.
             { name: "custom_buttons", selector: { entity: { multiple: true } } },
+            ...customItems(this._config.custom_buttons).map((item, index) => {
+              const state = this._hass.states[item.entity];
+              return {
+                type: "expandable",
+                name: `section_button_${index}`,
+                flatten: true,
+                title: `Button: ${(state && state.attributes.friendly_name) || item.entity}`,
+                schema: [
+                  { name: `button_name|${item.entity}`, selector: { text: {} } },
+                  { name: `button_icon|${item.entity}`, selector: { icon: {} } },
+                ],
+              };
+            }),
             { name: "custom_readings", selector: { entity: { multiple: true } } },
             { name: "accent_color", selector: { text: {} } },
             { name: "background_color", selector: { text: {} } },
             { name: "tap_action", selector: { ui_action: {} } },
           ],
         },
-      ];
+      ]);
     }
   }
 
