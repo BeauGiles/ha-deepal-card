@@ -280,8 +280,8 @@
           const [number, ...unit] = value.split(" ");
           const low = isLow(i) ? ' style="fill:#ef5350"' : "";
           drawing += `<g class="tap" data-act="info" data-id="${esc(this._entities[tyre.p])}">
-            <text x="${tyre.x}" y="${tyre.y}" text-anchor="${tyre.anchor}" font-size="22" font-weight="500"${low}>${esc(number)}<tspan font-size="13" opacity=".7"> ${esc(unit.join(" "))}</tspan></text>
-            <text x="${tyre.x}" y="${tyre.y + 18}" text-anchor="${tyre.anchor}" font-size="12" opacity=".55">${esc(this._t(tyre.name))}</text></g>`;
+            <text x="${tyre.x}" y="${tyre.y}" text-anchor="${tyre.anchor}" font-size="26" font-weight="500"${low}>${esc(number)}<tspan font-size="15" opacity=".7"> ${esc(unit.join(" "))}</tspan></text>
+            <text x="${tyre.x}" y="${tyre.y + 20}" text-anchor="${tyre.anchor}" font-size="14" opacity=".55">${esc(this._t(tyre.name))}</text></g>`;
         }
       });
       if (open("bootOpenState")) drawing += mark(geo.boot, 8);
