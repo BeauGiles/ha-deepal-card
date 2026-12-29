@@ -733,7 +733,7 @@
                   <span class="ctrl-label">Lock</span>
                 </button>
                 <button class="ctrl-btn" data-action="windows" disabled title="Windows up / down">
-                  <ha-icon icon="mdi:window-closed-variant"></ha-icon>
+                  <ha-icon icon="mdi:car-door"></ha-icon>
                   <span class="ctrl-label">Windows</span>
                 </button>
                 <button class="ctrl-btn" data-action="boot" disabled title="Boot open / close">
@@ -1911,11 +1911,9 @@
             this._busy === this._entities.windowsLower ||
             this._busy === this._entities.windowsRaise,
           on: windowsOpen,
-          icon: windowsOpen
-            ? "mdi:window-open-variant"
-            : "mdi:window-closed-variant",
+          icon: "mdi:car-door",
           label: windowsOpen ? "Open" : "Closed",
-          action: windowsOpen ? "⬆️ Windows" : "Windows",
+          action: windowsOpen ? "Close" : "Windows",
         },
         boot: {
           disabled: !(this._entities.bootOpen || this._entities.bootClose),
@@ -1975,7 +1973,10 @@
           disabled: false,
           busy: false,
           on: false,
-          attention: this._statusSummary().kind === "warn",
+          // The Lock button already says so when the car is just unlocked.
+          attention: this._statusSummary().issues.some(
+            (issue) => issue !== "Unlocked" || !parseControls(this._config).includes("lock")
+          ),
           icon: "mdi:car-info",
           label: "Status",
           action: "Status",

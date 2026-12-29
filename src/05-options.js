@@ -168,7 +168,7 @@
     windows: {
       title: "Windows",
       short: "Windows",
-      icon: "mdi:window-closed-variant",
+      icon: "mdi:car-door",
     },
     boot: {
       title: "Boot",

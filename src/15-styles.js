@@ -241,8 +241,8 @@
 
     :host([data-theme="dark"][data-background="cosmic"]) {
       --deepal-bg: #22260f;
-      --deepal-accent: #d6e05a;
-      --deepal-battery: #c8f06a;
+      --deepal-accent: #bccb72;
+      --deepal-battery: #b2cc78;
       --deepal-wrap-bg: radial-gradient(
           120% 80% at 50% 28%,
           #6a7028 0%,
@@ -1566,8 +1566,10 @@
     }
 
     .ctrl-btn.on {
-      border-color: color-mix(in srgb, var(--deepal-battery) 55%, var(--deepal-border));
-      background: color-mix(in srgb, var(--deepal-battery) 18%, var(--deepal-btn-bg));
+      background: var(--deepal-btn-bg);
+      border-color: var(--deepal-accent);
+      box-shadow: inset 0 0 0 1px var(--deepal-accent);
+      color: var(--deepal-accent);
     }
 
     .action-glyph {
@@ -1583,8 +1585,10 @@
     }
 
     .action-glyph.on {
-      border-color: color-mix(in srgb, var(--deepal-battery) 55%, var(--deepal-border));
-      background: color-mix(in srgb, var(--deepal-battery) 18%, var(--deepal-btn-bg));
+      background: var(--deepal-btn-bg);
+      border-color: var(--deepal-accent);
+      box-shadow: inset 0 0 0 1px var(--deepal-accent);
+      color: var(--deepal-accent);
     }
 
     .action-glyph ha-icon {
@@ -1613,9 +1617,10 @@
     }
 
     .ctrl-btn.attention {
-      background: var(--deepal-accent);
+      background: var(--deepal-btn-bg);
       border-color: var(--deepal-accent);
-      color: #fff;
+      box-shadow: inset 0 0 0 1px var(--deepal-accent);
+      color: var(--deepal-accent);
     }
 
     .ctrl-btn.muted {

@@ -66,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.26.1";
+  const CARD_VERSION = "1.26.2";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -259,7 +259,7 @@
       return "Heading above the control buttons.";
     }
     if (schema.name === "show_control_labels") {
-      return "Shows the next action under each button (e.g. Unlock, ⬇️ Windows).";
+      return "Shows the next action under each button (e.g. Unlock, Close).";
     }
     if (schema.name === "density") {
       return "Compact tightens padding and the hero so the card sits closer to neighbouring cards.";
@@ -551,7 +551,7 @@
     windows: {
       title: "Windows",
       short: "Windows",
-      icon: "mdi:window-closed-variant",
+      icon: "mdi:car-door",
     },
     boot: {
       title: "Boot",
@@ -1170,8 +1170,8 @@
 
     :host([data-theme="dark"][data-background="cosmic"]) {
       --deepal-bg: #22260f;
-      --deepal-accent: #d6e05a;
-      --deepal-battery: #c8f06a;
+      --deepal-accent: #bccb72;
+      --deepal-battery: #b2cc78;
       --deepal-wrap-bg: radial-gradient(
           120% 80% at 50% 28%,
           #6a7028 0%,
@@ -2495,8 +2495,10 @@
     }
 
     .ctrl-btn.on {
-      border-color: color-mix(in srgb, var(--deepal-battery) 55%, var(--deepal-border));
-      background: color-mix(in srgb, var(--deepal-battery) 18%, var(--deepal-btn-bg));
+      background: var(--deepal-btn-bg);
+      border-color: var(--deepal-accent);
+      box-shadow: inset 0 0 0 1px var(--deepal-accent);
+      color: var(--deepal-accent);
     }
 
     .action-glyph {
@@ -2512,8 +2514,10 @@
     }
 
     .action-glyph.on {
-      border-color: color-mix(in srgb, var(--deepal-battery) 55%, var(--deepal-border));
-      background: color-mix(in srgb, var(--deepal-battery) 18%, var(--deepal-btn-bg));
+      background: var(--deepal-btn-bg);
+      border-color: var(--deepal-accent);
+      box-shadow: inset 0 0 0 1px var(--deepal-accent);
+      color: var(--deepal-accent);
     }
 
     .action-glyph ha-icon {
@@ -2542,9 +2546,10 @@
     }
 
     .ctrl-btn.attention {
-      background: var(--deepal-accent);
+      background: var(--deepal-btn-bg);
       border-color: var(--deepal-accent);
-      color: #fff;
+      box-shadow: inset 0 0 0 1px var(--deepal-accent);
+      color: var(--deepal-accent);
     }
 
     .ctrl-btn.muted {
@@ -4895,7 +4900,7 @@
                   <span class="ctrl-label">Lock</span>
                 </button>
                 <button class="ctrl-btn" data-action="windows" disabled title="Windows up / down">
-                  <ha-icon icon="mdi:window-closed-variant"></ha-icon>
+                  <ha-icon icon="mdi:car-door"></ha-icon>
                   <span class="ctrl-label">Windows</span>
                 </button>
                 <button class="ctrl-btn" data-action="boot" disabled title="Boot open / close">
@@ -6073,11 +6078,9 @@
             this._busy === this._entities.windowsLower ||
             this._busy === this._entities.windowsRaise,
           on: windowsOpen,
-          icon: windowsOpen
-            ? "mdi:window-open-variant"
-            : "mdi:window-closed-variant",
+          icon: "mdi:car-door",
           label: windowsOpen ? "Open" : "Closed",
-          action: windowsOpen ? "⬆️ Windows" : "Windows",
+          action: windowsOpen ? "Close" : "Windows",
         },
         boot: {
           disabled: !(this._entities.bootOpen || this._entities.bootClose),
@@ -6137,7 +6140,10 @@
           disabled: false,
           busy: false,
           on: false,
-          attention: this._statusSummary().kind === "warn",
+          // The Lock button already says so when the car is just unlocked.
+          attention: this._statusSummary().issues.some(
+            (issue) => issue !== "Unlocked" || !parseControls(this._config).includes("lock")
+          ),
           icon: "mdi:car-info",
           label: "Status",
           action: "Status",

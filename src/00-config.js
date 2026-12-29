@@ -66,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.26.1";
+  const CARD_VERSION = "1.26.2";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -259,7 +259,7 @@
       return "Heading above the control buttons.";
     }
     if (schema.name === "show_control_labels") {
-      return "Shows the next action under each button (e.g. Unlock, ⬇️ Windows).";
+      return "Shows the next action under each button (e.g. Unlock, Close).";
     }
     if (schema.name === "density") {
       return "Compact tightens padding and the hero so the card sits closer to neighbouring cards.";
