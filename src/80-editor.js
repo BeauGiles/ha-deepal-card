@@ -76,11 +76,11 @@
             else delete this._config.entity;
           }
           // Left alone, this follows whether status is already a control or tile.
-          if (this._config.show_status_button == null && value.show_status_button === this._form.data.show_status_button) {
+          if (this._config.show_status_button == null && value.show_status_button === this._shown.show_status_button) {
             delete value.show_status_button;
           }
           // Likewise the animation, whose default depends on the charge bar.
-          if (this._config.charge_animation == null && value.charge_animation === this._form.data.charge_animation) {
+          if (this._config.charge_animation == null && value.charge_animation === this._shown.charge_animation) {
             delete value.charge_animation;
           }
           // Don't fill the YAML with options left at their defaults.
@@ -120,7 +120,8 @@
       const configuredTiles = Array.isArray(this._config.tiles)
         ? this._config.tiles
         : null;
-      this._form.data = {
+      // Kept apart from the form's data, which the form changes before it reports a change.
+      this._shown = {
         device: this._config.device
           ? anchorDeviceId(this._hass, this._config.device)
           : anchorDeviceId(this._hass, this._config.entity),
@@ -172,6 +173,7 @@
         custom_buttons: customItems(this._config.custom_buttons).map((item) => item.entity),
         custom_readings: customItems(this._config.custom_readings).map((item) => item.entity),
       };
+      this._form.data = this._shown;
       this._form.schema = [
         {
           name: "device",
@@ -516,6 +518,7 @@
           title: "Extras",
           icon: "mdi:puzzle-outline",
           schema: [
+            { name: "status_details", selector: { boolean: {} } },
             { name: "show_status_button", selector: { boolean: {} } },
             {
               name: "low_battery_warning",

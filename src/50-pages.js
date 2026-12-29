@@ -100,7 +100,11 @@
       }
       const info = configFlag(this._config, "show_address", true) ? this._parked() : null;
       const hasPlace = !!(this._entities.location || this._entities.parkedAddress);
-      addressRow.hidden = !info || !hasPlace || this._inUse;
+      const old = isOldAddress(
+        stateObj(this._hass, this._entities.parkedAddress),
+        stateObj(this._hass, this._entities.powerStatus)
+      );
+      addressRow.hidden = !info || !hasPlace || this._inUse || old;
       if (!addressRow.hidden) {
         setText(addressRow.querySelector(".place"), info.place);
         setText(addressRow.querySelector(".since"), info.since);
@@ -207,7 +211,10 @@
     _renderPages() {
       const layout = layoutMode(this._config);
       if (layout) {
-        const body = layout === "compact" ? this._compactHtml() : this._statusHtml();
+        const body =
+          layout === "compact"
+            ? this._compactHtml()
+            : this._statusHtml(configFlag(this._config, "status_details", true));
         this._draw(this._els.pageHost, `<ha-card>${body}</ha-card>`);
       } else {
         this._draw(this._els.pageHost, "");
@@ -307,8 +314,17 @@
       return `<svg viewBox="0 70 405 220" aria-hidden="true"><g transform="translate(0 360) rotate(-90)">${this._carDrawing(true)}</g></svg>`;
     },
 
-    _statusHtml() {
+    /** Without details: only the car, with the odometer under it. The pop-up page always has them. */
+    _statusHtml(details = true) {
       const { pill, kind } = this._statusSummary();
+      if (!details) {
+        const odometer = this._value("odometer");
+        return `${this._headHtml(this._t(pill), kind)}<svg class="status" viewBox="0 0 360 405">${this._carDrawing(false)}</svg>${
+          odometer
+            ? `<div class="odometer" data-act="info" data-id="${esc(this._entities.odometer)}">${esc(odometer)}</div>`
+            : ""
+        }`;
+      }
       const open = (slot) => isOn(this._st(slot));
       const links = [];
       const soc = this._value("soc");

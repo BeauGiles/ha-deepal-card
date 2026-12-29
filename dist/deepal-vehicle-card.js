@@ -7,6 +7,7 @@
  *   show_title: true|false                   # show the card title (default true)
  *   name: Cosmic                           # optional title text (blank = HA device name)
  *   layout: standard | wide | compact | status  # default wide = side-by-side; stacks when narrow
+ *   status_details: true|false               # status layout: links, readings and refresh under the car
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
  *   font: dashboard (default, match the dashboard) | system | rounded | condensed | modern | changan
  *     changan needs your own font files in /config/www/fonts/changan/ (see README)
@@ -65,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.4";
+  const CARD_VERSION = "1.25.5";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -124,6 +125,7 @@
     keep_map: false,
     show_charge_bar: true,
     show_address: true,
+    status_details: true,
     location_zones_only: false,
     map_style: "osm",
     low_battery_warning: 0,
@@ -140,6 +142,7 @@
       device: "Car",
       keep_map: "Keep the map tile (no swap to charge or garage)",
       show_address: "Show the parked address",
+      status_details: "Show links and readings (car status layout)",
       location_zones_only: "Only show the location in known zones",
       map_style: "Map",
       show_status_button: "Show the car status button",
@@ -184,6 +187,9 @@
   }
 
   function editorHelper(schema) {
+    if (schema.name === "status_details") {
+      return "Turn off to show only the car, with the odometer underneath.";
+    }
     if (schema.name === "show_title") {
       return "Turn off to hide the card title completely.";
     }
@@ -2874,6 +2880,7 @@
     svg.status { width: 100%; max-width: 380px; display: block; margin: 0 auto; }
     svg.status text { fill: currentColor; }
     svg.status .tap { cursor: pointer; }
+    .odometer { text-align: center; font-size: 14px; color: var(--deepal-subtext); margin-top: 4px; cursor: pointer; }
     .big { font-size: 48px; font-weight: 500; line-height: 1.1; }
     .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--deepal-border);
       min-height: 36px; flex-wrap: wrap; font-size: 16px; }
@@ -3199,6 +3206,14 @@
       !charging &&
       !isClearlyParked(hass, entities, { unlocked })
     );
+  }
+
+  /**
+   * The address sensor keeps the last parking spot, with no time, until the car is next switched
+   * off. No time on a car that is off means Home Assistant missed the parking, so it still shows.
+   */
+  function isOldAddress(address, powerStatus) {
+    return !!address && !!address.attributes && address.attributes.parked_since === null && !isPowerOff(powerStatus);
   }
 
   /** side (default) | top | off. While the car's status is "In use". */
@@ -6495,7 +6510,11 @@
       }
       const info = configFlag(this._config, "show_address", true) ? this._parked() : null;
       const hasPlace = !!(this._entities.location || this._entities.parkedAddress);
-      addressRow.hidden = !info || !hasPlace || this._inUse;
+      const old = isOldAddress(
+        stateObj(this._hass, this._entities.parkedAddress),
+        stateObj(this._hass, this._entities.powerStatus)
+      );
+      addressRow.hidden = !info || !hasPlace || this._inUse || old;
       if (!addressRow.hidden) {
         setText(addressRow.querySelector(".place"), info.place);
         setText(addressRow.querySelector(".since"), info.since);
@@ -6602,7 +6621,10 @@
     _renderPages() {
       const layout = layoutMode(this._config);
       if (layout) {
-        const body = layout === "compact" ? this._compactHtml() : this._statusHtml();
+        const body =
+          layout === "compact"
+            ? this._compactHtml()
+            : this._statusHtml(configFlag(this._config, "status_details", true));
         this._draw(this._els.pageHost, `<ha-card>${body}</ha-card>`);
       } else {
         this._draw(this._els.pageHost, "");
@@ -6702,8 +6724,17 @@
       return `<svg viewBox="0 70 405 220" aria-hidden="true"><g transform="translate(0 360) rotate(-90)">${this._carDrawing(true)}</g></svg>`;
     },
 
-    _statusHtml() {
+    /** Without details: only the car, with the odometer under it. The pop-up page always has them. */
+    _statusHtml(details = true) {
       const { pill, kind } = this._statusSummary();
+      if (!details) {
+        const odometer = this._value("odometer");
+        return `${this._headHtml(this._t(pill), kind)}<svg class="status" viewBox="0 0 360 405">${this._carDrawing(false)}</svg>${
+          odometer
+            ? `<div class="odometer" data-act="info" data-id="${esc(this._entities.odometer)}">${esc(odometer)}</div>`
+            : ""
+        }`;
+      }
       const open = (slot) => isOn(this._st(slot));
       const links = [];
       const soc = this._value("soc");
@@ -7109,11 +7140,11 @@
             else delete this._config.entity;
           }
           // Left alone, this follows whether status is already a control or tile.
-          if (this._config.show_status_button == null && value.show_status_button === this._form.data.show_status_button) {
+          if (this._config.show_status_button == null && value.show_status_button === this._shown.show_status_button) {
             delete value.show_status_button;
           }
           // Likewise the animation, whose default depends on the charge bar.
-          if (this._config.charge_animation == null && value.charge_animation === this._form.data.charge_animation) {
+          if (this._config.charge_animation == null && value.charge_animation === this._shown.charge_animation) {
             delete value.charge_animation;
           }
           // Don't fill the YAML with options left at their defaults.
@@ -7153,7 +7184,8 @@
       const configuredTiles = Array.isArray(this._config.tiles)
         ? this._config.tiles
         : null;
-      this._form.data = {
+      // Kept apart from the form's data, which the form changes before it reports a change.
+      this._shown = {
         device: this._config.device
           ? anchorDeviceId(this._hass, this._config.device)
           : anchorDeviceId(this._hass, this._config.entity),
@@ -7205,6 +7237,7 @@
         custom_buttons: customItems(this._config.custom_buttons).map((item) => item.entity),
         custom_readings: customItems(this._config.custom_readings).map((item) => item.entity),
       };
+      this._form.data = this._shown;
       this._form.schema = [
         {
           name: "device",
@@ -7549,6 +7582,7 @@
           title: "Extras",
           icon: "mdi:puzzle-outline",
           schema: [
+            { name: "status_details", selector: { boolean: {} } },
             { name: "show_status_button", selector: { boolean: {} } },
             {
               name: "low_battery_warning",

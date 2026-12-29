@@ -14,7 +14,7 @@ const source = readdirSync(at("src"))
   .replace("(() => {", "");
 const card = new Function(`${source}
 return { chargeAnimation, statusButtonShown, parseControls, parseTiles, resolveActiveTiles, parkedInfo, translate, offlineSince, awakeSaysAsleep, stepNumber, nextLevel,
-  customItems, customService, isMoving, deriveVehicleStatus, anchorDeviceId, carAnchor, formatChargingStatus, layoutMode, esc };`)();
+  customItems, customService, isMoving, deriveVehicleStatus, isOldAddress, anchorDeviceId, carAnchor, formatChargingStatus, layoutMode, esc };`)();
 
 const state = (value, attributes = {}) => ({ state: value, attributes });
 const hass = { locale: { language: "en-AU", time_format: "12" } };
@@ -138,4 +138,13 @@ test("unlocked gives way to In use only while the car is moving", () => {
   assert.deepEqual(status("unavailable"), [false, "Unlocked"]);
   assert.deepEqual(status("50", { plugged: true }), [false, "Unlocked"]);
   assert.equal(card.isMoving(at("0.0"), entities, use, { unlocked: false }), true);
+});
+
+test("the last parking spot isn't shown once the car has driven off it", () => {
+  const address = (parked_since) => state("25 Martin Place, Sydney", { parked_since });
+  assert.equal(card.isOldAddress(address(null), state("On")), true);
+  assert.equal(card.isOldAddress(address(null), state("Off")), false);
+  assert.equal(card.isOldAddress(address(new Date().toISOString()), state("On")), false);
+  // Integrations without the time keep showing the address.
+  assert.equal(card.isOldAddress(state("25 Martin Place, Sydney"), state("On")), false);
 });

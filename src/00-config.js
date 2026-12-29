@@ -7,6 +7,7 @@
  *   show_title: true|false                   # show the card title (default true)
  *   name: Cosmic                           # optional title text (blank = HA device name)
  *   layout: standard | wide | compact | status  # default wide = side-by-side; stacks when narrow
+ *   status_details: true|false               # status layout: links, readings and refresh under the car
  *   density: comfortable | compact         # default compact = tighter padding / shorter card
  *   font: dashboard (default, match the dashboard) | system | rounded | condensed | modern | changan
  *     changan needs your own font files in /config/www/fonts/changan/ (see README)
@@ -65,7 +66,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.25.4";
+  const CARD_VERSION = "1.25.5";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -124,6 +125,7 @@
     keep_map: false,
     show_charge_bar: true,
     show_address: true,
+    status_details: true,
     location_zones_only: false,
     map_style: "osm",
     low_battery_warning: 0,
@@ -140,6 +142,7 @@
       device: "Car",
       keep_map: "Keep the map tile (no swap to charge or garage)",
       show_address: "Show the parked address",
+      status_details: "Show links and readings (car status layout)",
       location_zones_only: "Only show the location in known zones",
       map_style: "Map",
       show_status_button: "Show the car status button",
@@ -184,6 +187,9 @@
   }
 
   function editorHelper(schema) {
+    if (schema.name === "status_details") {
+      return "Turn off to show only the car, with the odometer underneath.";
+    }
     if (schema.name === "show_title") {
       return "Turn off to hide the card title completely.";
     }
