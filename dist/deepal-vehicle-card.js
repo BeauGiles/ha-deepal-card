@@ -53,7 +53,7 @@
  */
 (() => {
   const CARD_TYPE = "deepal-vehicle-card";
-  const CARD_VERSION = "1.24.6";
+  const CARD_VERSION = "1.24.7";
 
   /** Below this card width, layout: wide stacks like standard (phones / tight columns). */
   const WIDE_MIN_WIDTH = 720;
@@ -3328,10 +3328,23 @@
     const socPct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
     const fill = socPct == null ? 0 : socPct;
     const limitPct = formatChargeLimit(limit);
-    const eta = remainEta(remain);
     const kw = formatChargePower(power);
 
     if (isOn(charging)) {
+      const mins = remainMinutes(remain);
+      if (mins != null) {
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        const text = h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+        return {
+          fill,
+          text,
+          caption: "left",
+          icon: null,
+          bolt: true,
+          compact: text.length > 4,
+        };
+      }
       if (finishAt) {
         return {
           fill,
@@ -3340,16 +3353,6 @@
           icon: null,
           bolt: true,
           compact: finishAt.length > 5,
-        };
-      }
-      if (eta) {
-        return {
-          fill,
-          text: eta,
-          caption: "left",
-          icon: null,
-          bolt: true,
-          compact: eta.length > 4,
         };
       }
       if (kw) {
