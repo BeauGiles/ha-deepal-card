@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deepal Vehicle Card gallery</title>
+<style>
+  body { margin: 0; padding: 16px; background: #111; color: #eee; font: 14px/1.4 system-ui, sans-serif;
+    --ha-card-background: #1c1c1c; }
+  body.light { background: #fafafa; color: #111; --ha-card-background: #fff; }
+  #cards { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; width: 420px; max-width: 100%; }
+  figure.wide { width: 860px; }
+  ha-card { display: block; border-radius: 12px; border: 1px solid #8884; }
+  ha-icon { display: inline-block; width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px);
+    background: currentColor; -webkit-mask: var(--icon) center/contain no-repeat; }
+  select, label { margin-right: 12px; }
+  #log { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre; }
+</style>
+<div>
+  <label>Scenario <select id="scenario"></select></label>
+  <label><input type="checkbox" id="light"> Light</label>
+</div>
+<p id="log"></p>
+<div id="cards"></div>
+<script type="module">
+  import { mockHass, SCENARIOS, DEVICE_ID } from "./mock.mjs";
+
+  // Home Assistant's own elements, near enough. Icons come from the MDI package.
+  customElements.define("ha-card", class extends HTMLElement {});
+  customElements.define("ha-icon", class extends HTMLElement {
+    static observedAttributes = ["icon"];
+    connectedCallback() { this.paint(); }
+    attributeChangedCallback() { this.paint(); }
+    paint() {
+      const name = (this.getAttribute("icon") || "").replace("mdi:", "");
+      // Inside a shadow root the page's styles don't reach, so set them here.
+      Object.assign(this.style, {
+        display: this.hidden ? "none" : "inline-block",
+        width: "var(--mdc-icon-size, 24px)", height: "var(--mdc-icon-size, 24px)",
+        background: "currentColor",
+        webkitMask: `url(https://cdn.jsdelivr.net/npm/@mdi/svg@7/svg/${name}.svg) center/contain no-repeat`,
+      });
+    }
+  });
+
+  await import("../deepal-vehicle-card.js");
+
+  const params = new URLSearchParams(location.search);
+  const scenario = document.querySelector("#scenario");
+  const light = document.querySelector("#light");
+  scenario.append(...Object.keys(SCENARIOS).map((name) => new Option(name)));
+  scenario.value = params.get("scenario") || "parked";
+  light.checked = params.has("light");
+
+  const base = { type: "custom:deepal-vehicle-card", device: DEVICE_ID, paint: "cosmic", map_path: "" };
+  const cards = [
+    ["Standard", { layout: "standard", tiles: ["temperature", "location"] }],
+    ["Status", { layout: "status" }],
+    ["Status tile", { layout: "standard", tiles: ["status", "location"], keep_map: true, controls: ["lock", "windows", "boot", "status"] }],
+    ["Compact", { layout: "compact" }],
+    ["Wide with your own buttons", { layout: "wide", tiles: ["charge", "location", "schedule"], low_battery_warning: 20,
+      custom_buttons: [{ entity: "switch.wheel", name: "Wheel", icon: "mdi:steering" }], custom_readings: ["sensor.humidity"] }],
+  ];
+  const only = params.get("card");
+
+  const log = [];
+  const render = () => {
+    document.body.classList.toggle("light", light.checked);
+    const host = document.querySelector("#cards");
+    host.textContent = "";
+    for (const [title, config] of cards) {
+      if (only && title.toLowerCase().replace(/ /g, "-") !== only && !title.toLowerCase().startsWith(only + " ")) continue;
+      const figure = document.createElement("figure");
+      if (config.layout === "wide") figure.className = "wide";
+      const card = document.createElement("deepal-vehicle-card");
+      card.setConfig({ ...base, ...config, theme: light.checked ? "light" : "dark" });
+      figure.append(card);
+      host.append(figure);
+      card.hass = mockHass(scenario.value, {
+        dark: !light.checked,
+        onCall: (...args) => {
+          log.unshift(JSON.stringify(args));
+          document.querySelector("#log").textContent = log.slice(0, 3).join("\n");
+        },
+      });
+    }
+  };
+  scenario.onchange = light.onchange = render;
+  render();
+</script>
