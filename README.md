@@ -160,7 +160,7 @@ entities:
 
 ## Parked location
 
-With the integration's **Vehicle location** and **Look up parked address** options on, the card shows the street address with **Parked since …** under the tiles, including while the car is charging. The row is hidden while the card says **In use**. The location tile names the street when the car is away from your zones. Tap the address to open `map_path`, or the tracker.
+With the integration's **Vehicle location** and **Look up parked address** options on, the card shows the street address with **Parked since …** under the tiles, including while the car is charging. The row is hidden while the card says **In use**, and after a drive until the car is switched off and the new parking spot is known. The location tile names the street when the car is away from your zones. Tap the address to open `map_path`, or the tracker.
 
 | Option | Meaning |
 | --- | --- |
@@ -172,6 +172,8 @@ With the integration's **Vehicle location** and **Look up parked address** optio
 ## Car status view
 
 `layout: status` is a card of the car from above (it can also be a button or a bottom tile: add `status` to `controls:` or `tiles:`): tyre pressures with low-tyre marks, open doors, windows, boot and bonnet, a padlock (tap twice to lock or unlock), the odometer, and whatever else your car reports (humidity, firmware, awake or asleep, when it was last seen if offline, refresh). A small button on the main card's picture also opens it. That button hides itself when status is already a control or tile; `show_status_button: true` or `false` overrides this.
+
+`status_details: false` leaves only the car, with the odometer under it.
 
 It draws a car in `body_color`. To use your own nose-up photo with a transparent background, set `images: { top: /local/car-top.png }`.
 

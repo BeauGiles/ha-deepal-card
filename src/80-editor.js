@@ -516,6 +516,7 @@
           title: "Extras",
           icon: "mdi:puzzle-outline",
           schema: [
+            { name: "status_details", selector: { boolean: {} } },
             { name: "show_status_button", selector: { boolean: {} } },
             {
               name: "low_battery_warning",

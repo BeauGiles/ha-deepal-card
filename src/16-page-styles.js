@@ -62,6 +62,7 @@
     svg.status { width: 100%; max-width: 380px; display: block; margin: 0 auto; }
     svg.status text { fill: currentColor; }
     svg.status .tap { cursor: pointer; }
+    .odometer { text-align: center; font-size: 14px; color: var(--deepal-subtext); margin-top: 4px; cursor: pointer; }
     .big { font-size: 48px; font-weight: 500; line-height: 1.1; }
     .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--deepal-border);
       min-height: 36px; flex-wrap: wrap; font-size: 16px; }

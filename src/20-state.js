@@ -277,6 +277,14 @@
     );
   }
 
+  /**
+   * The address sensor keeps the last parking spot, with no time, until the car is next switched
+   * off. No time on a car that is off means Home Assistant missed the parking, so it still shows.
+   */
+  function isOldAddress(address, powerStatus) {
+    return !!address && !!address.attributes && address.attributes.parked_since === null && !isPowerOff(powerStatus);
+  }
+
   /** side (default) | top | off. While the car's status is "In use". */
   function driveAnimation(config) {
     const raw = config && config.drive_animation;
