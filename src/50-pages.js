@@ -100,7 +100,7 @@
       }
       const info = configFlag(this._config, "show_address", true) ? this._parked() : null;
       const hasPlace = !!(this._entities.location || this._entities.parkedAddress);
-      addressRow.hidden = !info || !hasPlace;
+      addressRow.hidden = !info || !hasPlace || this._inUse;
       if (!addressRow.hidden) {
         setText(addressRow.querySelector(".place"), info.place);
         setText(addressRow.querySelector(".since"), info.since);
@@ -465,7 +465,13 @@
       const limit = Number((this._st("chargeLimit") || {}).state);
       const low = Number(this._config.low_battery_warning) || 20;
       const image = resolveHeroImage(this._hass, this._config, this._entities.image, plugged ? "sideback" : "side");
+      const moving = isMoving(this._hass, this._entities, this._st("vehicleStatus"), {
+        unlocked: (this._st("lock") || {}).state === "unlocked",
+        plugged,
+        charging: isOn(this._st("charging")),
+      });
       const status = deriveVehicleStatus({
+        moving,
         lock: stateObj(this._hass, this._entities.lock),
         charging: this._st("charging"),
         plugged,

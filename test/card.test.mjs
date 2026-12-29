@@ -14,7 +14,7 @@ const source = readdirSync(at("src"))
   .replace("(() => {", "");
 const card = new Function(`${source}
 return { chargeAnimation, statusButtonShown, parseControls, parseTiles, resolveActiveTiles, parkedInfo, translate, offlineSince, awakeSaysAsleep, stepNumber, nextLevel,
-  customItems, customService, anchorDeviceId, carAnchor, formatChargingStatus, layoutMode, esc };`)();
+  customItems, customService, isMoving, deriveVehicleStatus, anchorDeviceId, carAnchor, formatChargingStatus, layoutMode, esc };`)();
 
 const state = (value, attributes = {}) => ({ state: value, attributes });
 const hass = { locale: { language: "en-AU", time_format: "12" } };
@@ -123,4 +123,19 @@ test("the font matches the dashboard unless another is picked", () => {
   assert.match(built, /dashboard: "inherit"/);
   assert.match(built, /config\.font \|\| "dashboard"/);
   assert.match(built, /label: "Match dashboard"/);
+});
+
+test("unlocked gives way to In use only while the car is moving", () => {
+  const entities = { speed: "sensor.speed" };
+  const use = state("In use");
+  const at = (speed) => ({ states: { "sensor.speed": state(speed) } });
+  const status = (speed, extra = {}) => {
+    const moving = card.isMoving(at(speed), entities, use, { unlocked: true, ...extra });
+    return [moving, card.deriveVehicleStatus({ moving, lock: state("unlocked"), vehicleStatus: use }).text];
+  };
+  assert.deepEqual(status("1.0"), [true, "In use"]);
+  assert.deepEqual(status("0.0"), [false, "Unlocked"]);
+  assert.deepEqual(status("unavailable"), [false, "Unlocked"]);
+  assert.deepEqual(status("50", { plugged: true }), [false, "Unlocked"]);
+  assert.equal(card.isMoving(at("0.0"), entities, use, { unlocked: false }), true);
 });

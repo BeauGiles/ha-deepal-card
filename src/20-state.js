@@ -255,7 +255,7 @@
 
   /**
    * The car's status can stay "In use" for minutes after it stops. Anything open (bar a window),
-   * or unlocked at a standstill, says it's parked. A locked car waiting at lights still counts.
+   * or unlocked without a speed above 0, says it's parked. A locked car waiting at lights still counts.
    */
   function isClearlyParked(hass, entities, { unlocked }) {
     const open = OPENING_LINES.some(
@@ -263,7 +263,18 @@
     );
     if (open || isOn(stateObj(hass, entities.anyDoor))) return true;
     const speed = stateObj(hass, entities.speed);
-    return unlocked && !isUnavailable(speed) && Number(speed.state) === 0;
+    return unlocked && !(!isUnavailable(speed) && Number(speed.state) > 0);
+  }
+
+  /** In use and not evidently parked. Drives the animation, and outranks Unlocked. */
+  function isMoving(hass, entities, vehicleStatus, { unlocked, plugged, charging }) {
+    return (
+      isInUse(vehicleStatus) &&
+      // A car on a cable isn't being driven, whatever its status says.
+      !plugged &&
+      !charging &&
+      !isClearlyParked(hass, entities, { unlocked })
+    );
   }
 
   /** side (default) | top | off. While the car's status is "In use". */
@@ -349,13 +360,15 @@
       vehicleStatus,
       power,
       powerStatus,
+      moving,
     } = ctx;
 
     // Openings live on the secondary line so Unlocked + Door open can both show.
     // Intentionally no "Offline" from connect_status — that binary often reads
     // off while range/SOC are still fresh, so it only causes false alarms.
     // "Asleep" uses power_status Off for ASLEEP_AFTER_MS, not connect_status.
-    if (lock && !isUnavailable(lock) && lock.state === "unlocked") {
+    // Not while it's moving: the car reports locking itself a little after it pulls away.
+    if (!moving && lock && !isUnavailable(lock) && lock.state === "unlocked") {
       return { text: "Unlocked", kind: "unlocked", attention: true };
     }
     // Prefer vehicle_status "In use" over Locked / Charging / Climate — it's the
